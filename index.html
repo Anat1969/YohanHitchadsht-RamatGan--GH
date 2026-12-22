@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>קריניצי 43–47: מחולל מסה</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#gen"><b>קריניצי 43–47</b><span>מחולל מסה</span></a>
+  <nav id="tabs">
+    <a href="#open">פתיחה</a>
+    <a href="#gen">מחולל</a>
+    <a href="#gates">שערים</a>
+  </nav>
+  <div class="legend" id="legend"></div>
+  <ai-menu></ai-menu>
+</header>
+
+<main>
+  <section id="gen" class="page">
+    <div class="headline">
+      <h1 id="insight"></h1>
+      <p id="insightSub"></p>
+    </div>
+    <div class="grid">
+      <aside class="controls" id="controls"></aside>
+      <div class="stage">
+        <figure class="elev">
+          <figcaption>חזית לרחוב קריניצי, מבט ממזרח <span>סכמה בקנה מידה, לא תכנית</span></figcaption>
+          <svg id="elev" role="img" aria-label="חזית סכמטית של המסה"></svg>
+        </figure>
+        <div class="side">
+          <figure class="plan">
+            <figcaption>העמדה על המגרש <span id="planNote"></span></figcaption>
+            <svg id="plan" role="img" aria-label="העמדה סכמטית"></svg>
+          </figure>
+          <table class="areas" id="areas"></table>
+        </div>
+      </div>
+      <aside class="results" id="results"></aside>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <section id="open" class="page text" hidden></section>
+  <section id="gates" class="page text" hidden></section>
+</main>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

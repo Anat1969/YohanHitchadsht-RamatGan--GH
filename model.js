@@ -92,3 +92,24 @@ export function compute(p) {
     ],
   };
 }
+
+// תמהיל דירות היזם: מספר יחידות וגודל לכל סוג. הגדלים מותאמים כך שהממוצע שווה לדירת היזם הממוצעת.
+export function mixBreak(p, devUnits, types) {
+  const raw = types.map(([k]) => Math.max(0, (p.mix && p.mix[k]) || 0));
+  const tot = raw.reduce((a, b) => a + b, 0) || 1;
+  const sh = raw.map((v) => v / tot);
+  const scale = p.avgDev / types.reduce((s, t, i) => s + sh[i] * t[2], 0);
+  const exact = sh.map((s) => s * devUnits);
+  const counts = exact.map(Math.floor);
+  let left = devUnits - counts.reduce((a, b) => a + b, 0);
+  exact.map((v, i) => [v - counts[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { counts[i]++; left--; } });
+  return types.map(([key, name, base], i) => ({ key, name, share: sh[i], count: counts[i], size: base * scale }));
+}
+
+// מטריצת המסחר: שלושה היקפים, מחליף מגורים או נוסף למעטפת
+export function commerceMatrix(p, sizes = [900, 1500, 2000]) {
+  return ['replace', 'add'].map((mode) => sizes.map((c) => {
+    const r = compute({ ...p, commerce: c, commerceMode: mode });
+    return { mode, commerce: c, units: r.totalUnits, gross: r.gross, ratioSell: r.ratioSell, ratioGross: r.ratioGross, margin: r.margin, stalls: r.stalls };
+  }));
+}

@@ -1,6 +1,6 @@
-// דפי התוכן: מצב קיים ותכנון, חסמים, ותיק התשובה.
+// רכיבי תוכן משותפים למסלול (מפה, ציר זמן, חסמים, שורת חלופה), ותיק התשובה.
 import { compute, mixBreak, commerceMatrix } from './model.js';
-import { PRESETS, EXISTING, LEGAL, PLANS, ROUTES, PRECEDENT, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
+import { PRESETS, EXISTING, PLANS, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
 
 const n0 = (v) => Math.round(v).toLocaleString('he-IL');
 const n2 = (v) => v.toFixed(2);
@@ -9,7 +9,7 @@ const TOL = 0.005;
 const mark = (level, tip = '') => `<i class="lv ${level}" title="${LEVELS[level].name}${tip ? ': ' + tip : ''}"></i>`;
 
 // ---------- מפה סכמטית של המתחם ----------
-function siteMap() {
+export function siteMap() {
   const S = 9, D = 34, RD = 5, m = 30;
   const tot = EXISTING.reduce((s, e) => s + e[4], 0), F = 92;
   const W = F * S + m * 2, H = (D + RD) * S + m + 70;
@@ -33,43 +33,11 @@ function siteMap() {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="מפה סכמטית של שלוש החלקות">${s}</svg>`;
 }
 
-function timeline() {
+export function timeline() {
   // מרווחים שווים בין האירועים: הציר מראה סדר, לא קנה מידה
   return `<div class="tl">${TIMELINE.map(([, d, t, l], i) =>
     `<div class="te ${l} ${i % 2 ? 'dn' : 'up'}"><i></i><span><b>${d}</b>${t}</span></div>`).join('')}</div>
     <p class="small">הציר מראה את סדר האירועים, לא את המרחק ביניהם.</p>`;
-}
-
-export function renderSite(el) {
-  const T = (i) => EXISTING.reduce((s, e) => s + e[i], 0);
-  el.innerHTML = `
-    <div class="headline"><h1>שלושה בניינים, <b>שלוש צורות רישום</b>, ואף מסלול מאושר</h1>
-      <p>המצב הקיים והתכנון החל, כפי שהם עולים מהתיק. כל שורה מסומנת ברמת הוודאות שלה.</p></div>
-    <div class="site">
-      <figure class="smap"><figcaption>המתחם <span>סכמה לפי שטחים רשומים, לא תשריט</span></figcaption>${siteMap()}
-        <p class="mark">בין שטח רשום של <b>3,314</b> לנטו משוער של <b>3,058</b> יש 256 מ"ר דרך. המערכת העירונית מראה כ־3,009.</p></figure>
-      <div>
-        <table class="tb"><caption>טבלת מצב קיים</caption>
-          <thead><tr><th>כתובת</th><th>חלקה</th><th>רישום</th><th>רשום</th><th>דרך</th><th>נטו</th><th>יחידות</th><th>שטח דירות</th><th>בינוי</th></tr></thead>
-          <tbody>${EXISTING.map((e) => `<tr><th>${e[0]}</th><td>${e[1]}</td><td>${e[3]}</td>
-            <td class="num">${mark('fact')}${n0(e[4])}</td><td class="num">${mark('estimate')}${n0(e[5])}</td><td class="num">${mark('estimate')}${n0(e[6])}</td>
-            <td class="num" title="${e[9]}">${mark(e[8], e[9])}${e[7]}</td><td class="num">${mark(e[11])}${n0(e[10])}</td><td>${e[12]}</td></tr>
-            <tr class="sub"><td colspan="9">${e[9]}. ${e[13]}.</td></tr>`).join('')}
-            <tr class="sum"><th>סה"כ</th><td></td><td></td><td class="num">${n0(T(4))}</td><td class="num">${n0(T(5))}</td><td class="num">${n0(T(6))}</td>
-            <td class="num">${mark('assumption')}${T(7)}</td><td class="num">${n0(T(10))}</td><td></td></tr></tbody></table>
-        <p class="small">המניין 47 הוא תרחיש לסימולציה, לא ספירת דירות חוקיות. שטח רשום אינו בהכרח שטח מזכה.</p>
-        <h2>לשלב המשפטי</h2><ul class="plain">${LEGAL.map((t) => `<li>${t}</li>`).join('')}</ul>
-      </div>
-    </div>
-    <div class="site two">
-      <div><table class="tb"><caption>התכניות החלות, ומה כל אחת אומרת לבחינה</caption>
-        <tbody>${PLANS.map(([n, num, st, k, mean]) => `<tr><th>${n}<small>${num}</small></th><td class="pst ${k}">${st}</td><td>${mean}</td></tr>`).join('')}</tbody></table>
-        <p class="small">${PRECEDENT}</p></div>
-      <div><h2>שני מסלולים אפשריים, אף אחד לא מאומת</h2>
-        ${ROUTES.map(([a, b, c]) => `<p><b>${a}.</b> ${b}.<br><span class="mid">${c}</span></p>`).join('')}
-        <p class="mark">בלי החלטה מוסמכת אין להציג 18 ועוד 12 או 25 ועוד 12 קומות כמתווה מאושר.</p>
-        <h2>ציר הזמן</h2>${timeline()}</div>
-    </div>`;
 }
 
 export function barriersHtml() {
@@ -79,7 +47,7 @@ export function barriersHtml() {
 }
 
 // ---------- תיק התשובה ----------
-function altRow(name, p, cls = '') {
+export function altRow(name, p, cls = '') {
   const r = compute(p), g = r.ratioGross > p.farCap + TOL, s = r.ratioSell > p.farCap + TOL;
   const shape = p.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' + ');
   return `<tr class="${cls}"><th>${name}</th><td>${shape} ק׳</td><td class="num">${n0(r.totalUnits)}</td><td class="num">${n0(r.gross)}</td>

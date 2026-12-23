@@ -1,6 +1,7 @@
 import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
-import { renderSite, renderAnswer, barriersHtml } from './pages.js';
+import { renderAnswer } from './pages.js';
+import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen } from './journey.js';
 import { pull, push } from './cloud.js';
 
 const KEY = 'krinitsi-massa-1';
@@ -326,16 +327,17 @@ function mini(p) {
 function renderStrip() {
   const cur = JSON.stringify(state.params);
   const cards = [...PRESETS.map((x) => ({ ...x, ref: true })), ...state.saved];
+  $('strip').classList.toggle('dense', cards.length > 4);
   $('strip').innerHTML = cards.map((c, i) => {
     const r = compute(c.params), on = JSON.stringify(c.params) === cur;
     return `<button class="card ${on ? 'on' : ''}" data-i="${i}">
       ${mini(c.params)}
-      <span class="cn"><b>${c.ref ? 'חלופה ' + c.name : c.name}</b><small>${c.ref ? c.shape : 'נשמרה בדפדפן'}</small></span>
+      <span class="cn"><b>${c.ref ? 'ייחוס ' + c.name : 'חלופה ' + (i - PRESETS.length + 1)}</b><small>${c.ref ? c.shape : c.name}</small></span>
       <span class="cu"><b>${n0(r.totalUnits)}</b><small>יח"ד</small></span>
       <span class="cr" title="יחס סחיר ויחס ברוטו עילי למגרש"><i class="${r.ratioSell > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioSell)}</i><i class="${r.ratioGross > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioGross)}</i></span>
       <span class="cp ${r.margin < 0 ? 'bad' : ''}"><b>${pct(r.margin)}</b><small>רווח</small></span>
       ${c.ref ? '' : `<em data-del="${i - PRESETS.length}" title="מחיקה">הסרה</em>`}</button>`;
-  }).join('') + `<button class="card add" data-save="1"><b>שמירת החלופה הנוכחית</b><small>להשוואה לצד נקודות הייחוס</small></button>`;
+  }).join('') + `<button class="card add" data-save="1"><b>שמירה כחלופה שלי</b><small>עד שלוש, לצד נקודות הייחוס</small></button>`;
 }
 $('strip').addEventListener('click', (e) => {
   const del = e.target.closest('[data-del]');
@@ -349,54 +351,19 @@ $('strip').addEventListener('click', (e) => {
 function saveCurrent() {
   if (state.saved.length >= 3) return toast('אפשר לשמור עד 3 חלופות. הסירי אחת כדי לשמור חדשה.');
   const r = compute(state.params);
-  state.saved.push({ name: `שלי ${state.saved.length + 1}: ${n0(r.totalUnits)} יח"ד`, params: clone(state.params) });
-  save(); renderStrip(); toast('החלופה נשמרה בדפדפן הזה');
+  state.saved.push({ name: `${n0(r.totalUnits)} יח"ד, ${state.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות`, params: clone(state.params) });
+  save(); renderStrip(); toast(`נשמרה כחלופה ${state.saved.length}. היא מופיעה בשלב החלופות.`);
 }
 
 function recommend() {
   const r = compute(state.params);
   state.recommended = { name: `${n0(r.totalUnits)} יח"ד, ${state.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות`, params: clone(state.params) };
-  save(); toast('סומנה כחלופה המומלצת. היא מופיעה בתיק התשובה.');
+  save(); toast('סומנה כחלופה המומלצת. היא מופיעה במסך ההמלצה ובתיק התשובה.');
 }
 
 function renderOut() {
   const p = state.params, r = compute(p);
   renderInsight(p, r); drawElev(p, r); drawPlan(p, r); renderAreas(p, r); renderResults(p, r); renderStrip();
-}
-
-// ---------- דף פתיחה ----------
-function renderOpen() {
-  const ask = [
-    ['מפה ותכנון סטטוטורי', 'נבנה', 'בדף "קיים ותכנון", לפי סיכומי התיק'], ['טבלת מצב קיים', 'נבנה', 'שלושת הבניינים, עם רמת ודאות לכל נתון'],
-    ['3 חלופות מסה', 'נבנה', 'במחולל, כולל שמירה והשוואה'], ['טבלת שטחים', 'נבנה', 'כולל מטריצת המסחר בתיק התשובה'],
-    ['פרוגרמה', 'נבנה', 'תמהיל, חניה ומרתפים. רמפות ומרחב ציבורי עדיין לא'], ['חסמים ופעולות', 'נבנה', 'בדף "שערים"'],
-    ['מסקנה', 'חלקי', 'החישוב מוכן. עמדת האדריכלית נכתבת בתיק התשובה'],
-  ];
-  const pagesMap = [['כריכה', 'רגש', 'מה זה ולמה'], ['פתיחה', 'רוח', 'הפערים, השיטה והמפה הזו'], ['מחולל', 'שכל', 'מזיזים מסה ורואים תוצאה'],
-    ['קיים ותכנון', 'שכל', 'מצב קיים, תכניות וציר זמן'], ['שערים', 'אמון', 'מה סוגר כל הנחה'], ['תשובה', 'יצר', 'המסמך שיוצא החוצה']];
-
-  $('open').innerHTML = `
-    <div class="headline"><h1>שלושה פערים מפרידים בין <b>202</b> יחידות ל־<b>155</b></h1>
-      <p>הכלי לא מחשב עוד מודל. הוא מראה מה יוצא מאותה מסה לפי כל הגדרה, ועל מה כל מספר נשען.</p></div>
-    <div class="cols">
-      <article><h2>למה</h2>
-        <p><b class="red">פער הרח"ק.</b> 6.77 חושב על שטח סחיר בלבד. על הברוטו העילי כולו היחס הוא <b>8.60</b>.</p>
-        <p><b class="red">פער הכדאיות.</b> 17.6% נשען על הכנסות נלוות שלא אומתו. בלעדיהן נשאר <b>4.1%</b>.</p>
-        <p><b class="red">פער המסלול.</b> אין כרגע מסלול תכנוני מאושר לאיחוד שלושת המגרשים.</p>
-        <p class="mark">לכן שום מספר כאן אינו זכות בנייה, תמורה או הבטחה.</p></article>
-      <article><h2>איך</h2>
-        <ol><li><b>בוחרים נקודת ייחוס</b> ברצועה התחתונה: 115, 152, 155 או 202.</li>
-          <li><b>מזיזים את המסה:</b> קומות, שטח קומה, מסחר וציבור.</li>
-          <li><b>קוראים את שתי ההגדרות</b> זו לצד זו, ושומרים חלופה להשוואה.</li></ol>
-        <h2>סימני הוודאות</h2>
-        <ul class="lvlist">${Object.entries(LEVELS).map(([k, v]) => `<li><i class="lv ${k}"></i><b>${v.name}</b> ${v.note}</li>`).join('')}</ul></article>
-      <article><h2>מה התבקש, ומה כבר כאן</h2>
-        <table class="ask">${ask.map(([a, st, n]) => `<tr><th>${a}</th><td class="st ${st === 'נבנה' ? 'ok' : st === 'טרם' ? 'no' : 'mid'}">${st}</td><td>${n}</td></tr>`).join('')}</table>
-        <p class="small">מקור יחיד: התיק המאוחד והמודל הביקורתי מיום 22.12.2026. בחינה מקצועית מקדמית בלבד. הרשות המוסמכת היא רמת גן.</p>
-        <h2>כל דף והתפקיד שלו</h2>
-        <table class="ask">${pagesMap.map(([a, b, c2]) => `<tr><th>${a}</th><td class="st">${b}</td><td>${c2}</td></tr>`).join('')}</table>
-        <a class="go" href="#/gen">אל המחולל</a></article>
-    </div>`;
 }
 
 // ---------- דף שערים ----------
@@ -410,7 +377,6 @@ function renderGates() {
       <td><b class="pr ${pr}">${pr.slice(1) === '0' ? 'מיידי' : pr.slice(1) === '1' ? 'שני' : 'שלישי'}</b></td><td>${who}</td><td><b>${out}</b></td><td>${need}</td>
       <td>${keys.map((k) => `<span class="tag">${lv(k)}${LABELS[k]}</span>`).join('') || 'אין'}</td>
       <td><button data-gate="${i}" class="${state.gates[i] ? 'on' : ''}">${state.gates[i] ? 'נסגר' : 'פתוח'}</button></td></tr>`).join('')}</tbody></table>
-    ${barriersHtml()}
     <p class="small">סדר ההחלטה: קניין וספירה, מסלול ותכנון, ואחריהם שומה ותזרים. תיאום מול רמת גן נעשה בערוצים רשמיים על ידי הגורמים המוסמכים.</p>`;
 }
 $('gates').addEventListener('click', (e) => {
@@ -418,21 +384,40 @@ $('gates').addEventListener('click', (e) => {
   state.gates[b.dataset.gate] = !state.gates[b.dataset.gate]; save(); renderGates();
 });
 
-// ---------- ניווט ----------
-const PAGES = ['cover', 'open', 'gen', 'site', 'gates', 'answer'];
+// ---------- ניווט: שמונה שלבים, מסך אחד לכל שאלה ----------
+const legendHtml = () => Object.entries(LEVELS).map(([k, v]) => `<span><i class="lv ${k}"></i>${v.name}</span>`).join('');
+const ctx = { get state() { return state; }, mini };
+let pos = [1, 1];
+function parse() {
+  const h = location.hash.replace(/^#\/?/, ''), m = h.match(/^(\d)\/(\d)$/);
+  if (m && STAGES[m[1] - 1] && STAGES[m[1] - 1].screens[m[2] - 1]) return [Number(m[1]), Number(m[2])];
+  return LEGACY[h] || [1, 1];
+}
 function route() {
-  const h = location.hash.replace(/^#\/?/, '');
-  const id = h === '' ? 'cover' : PAGES.includes(h) ? h : 'gen';
-  document.querySelectorAll('.page').forEach((s) => (s.hidden = s.id !== id));
-  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.hash === '#/' + id));
-  document.body.dataset.page = id;
-  if (id === 'open') renderOpen();
+  pos = parse(); const [s, k] = pos, x = STAGES[s - 1].screens[k - 1], id = x.host || 'screen';
+  document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== id));
+  document.body.dataset.page = id; document.body.dataset.stage = s;
+  renderStages($('tabs'), s); renderFoot($('jfoot'), s, k, legendHtml());
   if (id === 'gates') renderGates();
   if (id === 'gen') renderOut();
-  if (id === 'site') renderSite($('site'));
   if (id === 'answer') renderAnswer($('answer'), state);
-  scrollTo(0, 0);
+  if (id === 'screen') renderScreen($('screen'), s, k, ctx);
+  document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
+  scrollTo(0, 0); $('screen').scrollTop = 0;
 }
+loadKnowledge().then(() => { if (document.body.dataset.page === 'screen') route(); }).catch(() => { $('screen').innerHTML = '<p class="bad">מודל הידע לא נטען. המחולל ותיק התשובה פועלים כרגיל.</p>'; });
+$('screen').addEventListener('click', (e) => {
+  const st = e.target.closest('[data-start]'), op = e.target.closest('[data-open]');
+  if (st) { state.params = clone(PRESETS[st.dataset.start].params); state.presetId = PRESETS[st.dataset.start].id || null; save(); renderControls(); location.hash = '#/5/4'; }
+  if (op) { state.params = clone(state.saved[op.dataset.open].params); state.presetId = null; save(); renderControls(); location.hash = '#/5/4'; }
+  if (e.target.closest('[data-rec]')) { recommend(); route(); }
+});
+$('screen').addEventListener('input', (e) => { if (e.target.dataset.notes) { state.notes = e.target.value; save(); } });
+addEventListener('keydown', (e) => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const a = document.querySelector(e.key === 'ArrowLeft' ? '#jfoot a.nx' : e.key === 'ArrowRight' ? '#jfoot a.pv' : null);
+  if (a) location.hash = a.hash;
+});
 $('answer').addEventListener('input', (e) => { if (e.target.id === 'notes') { state.notes = e.target.value; save(); } });
 $('answer').addEventListener('click', (e) => { if (e.target.id === 'printAnswer') { renderAnswer($('answer'), state); print(); } });
 addEventListener('hashchange', route);
@@ -477,7 +462,7 @@ function csv() {
 
 // אמנות הכריכה: ארבע נקודות הייחוס עולות זו אחר זו על אותו מגרש
 function coverArt() {
-  const cols = ['#d9d9d6', '#b5b5b1', '#7d7d79', '#141414'];
+  const cols = ['#d9d9d6', '#b5b5b1', '#7d7d79', '#4a121c'];
   let g = '';
   PRESETS.forEach((pr, k) => {
     layout(pr.params).items.forEach((b) => {
@@ -487,12 +472,11 @@ function coverArt() {
     });
   });
   $('coverart').innerHTML = `<svg viewBox="-6 6 104 104" preserveAspectRatio="xMidYMax meet" aria-label="ארבע חלופות המסה">
-    ${g}<rect x="-2" y="100" width="96" height="1.6" fill="#c98a2b"/><line x1="-6" x2="98" y1="100" y2="100" stroke="#141414" stroke-width=".4"/></svg>`;
+    ${g}<rect x="-2" y="100" width="96" height="1.6" fill="#d9c7a8"/><line x1="-6" x2="98" y1="100" y2="100" stroke="#4a121c" stroke-width=".4"/></svg>`;
 }
 coverArt();
 
 // מקרא בסרגל
-$('legend').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<span title="${v.note}"><i class="lv ${k}"></i>${v.name}</span>`).join('');
 renderControls();
 route();
 

@@ -1,0 +1,158 @@
+{
+ "topic": "חלופות",
+ "status": "ארבע נקודות ייחוס כמותיות. אינן זכויות מאושרות, ואינן החלופות של האדריכלית.",
+ "shared": {
+  "returnUnits": 47,
+  "returnArea": 4625,
+  "extraPerUnit": {
+   "value": 12,
+   "level": "הנחה",
+   "source": "D02 עמ׳ 5",
+   "note": "תוספת במודל, לא התחייבות"
+  },
+  "grossFactor": {
+   "value": 1.22,
+   "level": "הנחה",
+   "source": "D02 עמ׳ 5"
+  },
+  "netLot": 3058,
+  "excluded": "הברוטו אינו כולל מרפסות ומרתפים"
+ },
+ "alternatives": [
+  {
+   "id": "a",
+   "name": "חלופה א",
+   "units": 115,
+   "saleUnits": 68,
+   "multiplier": 2.45,
+   "saleArea": 6460,
+   "commerce": 650,
+   "public": 900,
+   "grossAbove": 15415,
+   "ratioSellable": 3.84,
+   "ratioGross": 5.04,
+   "stalls": 145,
+   "basement": 5220,
+   "massing": "3 מבנים של 10 קומות",
+   "route": "נפרד",
+   "origin": "גרוק",
+   "economics": {
+    "grok": {
+     "profitM": -21.8,
+     "profitPct": -7.7
+    },
+    "stress": {
+     "revenueM": 237.7,
+     "costM": 282.3,
+     "profitM": -44.6,
+     "profitPct": -15.8
+    }
+   },
+   "source": "D02 עמ׳ 5 ו-6; D03 גיליון מודל בדיקה; G02 פרק 6"
+  },
+  {
+   "id": "b",
+   "name": "חלופה ב",
+   "units": 152,
+   "saleUnits": 105,
+   "multiplier": 3.23,
+   "saleArea": 10290,
+   "commerce": 750,
+   "public": 650,
+   "grossAbove": 19904,
+   "ratioSellable": 5.12,
+   "ratioGross": 6.51,
+   "stalls": 175,
+   "basement": 6300,
+   "massing": "18 ועוד 12 קומות על פודיום",
+   "route": "מאוחד",
+   "origin": "גרוק",
+   "economics": {
+    "grok": {
+     "profitM": 32.0,
+     "profitPct": 8.4
+    },
+    "stress": {
+     "revenueM": 370.4,
+     "costM": 381.2,
+     "profitM": -10.8,
+     "profitPct": -2.8
+    }
+   },
+   "source": "D02 עמ׳ 5 ו-6; D03 גיליון מודל בדיקה; G02 פרק 6"
+  },
+  {
+   "id": "t",
+   "name": "חלופת מבחן",
+   "units": 155,
+   "saleUnits": 108,
+   "multiplier": 3.3,
+   "saleArea": 10584,
+   "commerce": 750,
+   "public": 650,
+   "grossAbove": 20263,
+   "ratioSellable": 5.22,
+   "ratioGross": 6.63,
+   "stalls": 178,
+   "basement": 6408,
+   "massing": "נגזרת מהנחות חלופה ב",
+   "route": "מאוחד",
+   "origin": "נגזרה בתיק המאוחד",
+   "economics": {
+    "grok": {
+     "profitM": null,
+     "profitPct": null
+    },
+    "stress": {
+     "revenueM": 380.4,
+     "costM": 387.9,
+     "profitM": -7.5,
+     "profitPct": -1.9
+    }
+   },
+   "source": "D02 עמ׳ 5 ו-6; D03 גיליון מודל בדיקה; G02 פרק 6"
+  },
+  {
+   "id": "c",
+   "name": "חלופה ג",
+   "units": 202,
+   "saleUnits": 155,
+   "multiplier": 4.3,
+   "saleArea": 15190,
+   "commerce": 900,
+   "public": 850,
+   "grossAbove": 26309,
+   "ratioSellable": 6.77,
+   "ratioGross": 8.6,
+   "stalls": 210,
+   "basement": 7560,
+   "massing": "25 ועוד 12 קומות על פודיום",
+   "route": "מאוחד",
+   "origin": "גרוק",
+   "economics": {
+    "grok": {
+     "profitM": 91.9,
+     "profitPct": 17.6
+    },
+    "stress": {
+     "revenueM": 540.8,
+     "costM": 519.6,
+     "profitM": 21.2,
+     "profitPct": 4.1
+    }
+   },
+   "source": "D02 עמ׳ 5 ו-6; D03 גיליון מודל בדיקה; G02 פרק 6"
+  }
+ ],
+ "keyCorrection": "הרח\"ק 6.77 של גרוק מחושב על שטח סחיר בלבד, בלי ציבור ושטחי שירות. היחס של הברוטו העילי למגרש בחלופה ג הוא 8.60. אם תקרת 6.77 תחול על הברוטו כולו, הקיבולת המחושבת היא כ-155 יחידות ולא 202.",
+ "commerceQuestion": {
+  "sizes": [
+   900,
+   1500,
+   2000
+  ],
+  "ask": "לציין אם המסחר נוסף למגורים או מחליף אותם, כולל חניה ותפעול",
+  "source": "D06 עמ׳ 1"
+ },
+ "generator": "החלופות של האדריכלית נבנות במחולל המסה, שבו המסה היא הקלט והיחידות הן התוצאה."
+}

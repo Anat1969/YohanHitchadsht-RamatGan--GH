@@ -9,18 +9,27 @@
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="#gen"><b>קריניצי 43–47</b><span>מחולל מסה</span></a>
+  <a class="brand" href="#/"><b>קריניצי 43–47</b><span>מחולל מסה</span></a>
   <nav id="tabs">
-    <a href="#open">פתיחה</a>
-    <a href="#gen">מחולל</a>
-    <a href="#gates">שערים</a>
+    <a href="#/open">פתיחה</a>
+    <a href="#/gen">מחולל</a>
+    <a href="#/site">קיים ותכנון</a>
+    <a href="#/gates">שערים</a>
+    <a href="#/answer">תשובה</a>
   </nav>
   <div class="legend" id="legend"></div>
+  <span class="cloud" id="cloud"></span>
   <ai-menu></ai-menu>
 </header>
 
 <main>
-  <section id="gen" class="page">
+  <section id="cover" class="page" hidden>
+    <app-cover src="./cover.json">
+      <div slot="art" class="coverart" id="coverart"></div>
+    </app-cover>
+  </section>
+
+  <section id="gen" class="page" hidden>
     <div class="headline">
       <h1 id="insight"></h1>
       <p id="insightSub"></p>
@@ -38,6 +47,7 @@
             <svg id="plan" role="img" aria-label="העמדה סכמטית"></svg>
           </figure>
           <table class="areas" id="areas"></table>
+          <table class="areas mixt" id="mix"></table>
         </div>
       </div>
       <aside class="results" id="results"></aside>
@@ -46,9 +56,12 @@
   </section>
 
   <section id="open" class="page text" hidden></section>
+  <section id="site" class="page text" hidden></section>
   <section id="gates" class="page text" hidden></section>
+  <section id="answer" class="page text" hidden></section>
 </main>
 <div class="toast" id="toast" hidden></div>
+<script src="https://appofapp-gh.vercel.app/cover.js" defer></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

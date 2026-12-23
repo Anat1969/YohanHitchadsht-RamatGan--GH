@@ -1,5 +1,7 @@
-import { compute } from './model.js';
-import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS } from './data.js';
+import { compute, mixBreak } from './model.js';
+import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
+import { renderSite, renderAnswer, barriersHtml } from './pages.js';
+import { pull, push } from './cloud.js';
 
 const KEY = 'krinitsi-massa-1';
 const TOL = 0.005; // ההשוואה לתקרה נעשית בדיוק של שתי ספרות, כמו בתצוגה
@@ -20,11 +22,26 @@ let state = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.params && s.params.buildings) return s;
+    if (s && s.params && s.params.buildings) return fix(s);
   } catch (e) { /* מתחילים מחדש */ }
-  return { params: clone(PRESETS[1].params), presetId: 'b', saved: [], gates: {}, group: 'mass' };
+  return fix({ params: clone(PRESETS[1].params), presetId: 'b', saved: [], gates: {}, group: 'mass', updatedAt: 0 });
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function fix(s) {
+  s.saved = s.saved || []; s.gates = s.gates || {}; s.notes = s.notes || ''; s.recommended = s.recommended || null;
+  [s, ...s.saved, ...(s.recommended ? [s.recommended] : [])].forEach((x) => { if (!x.params.mix) x.params.mix = { ...DEFAULT_MIX }; });
+  return s;
+}
+function cloudStatus(st) {
+  const el = $('cloud'); if (!el) return;
+  el.className = 'cloud ' + st;
+  el.textContent = { saved: 'נשמר בענן', saving: 'שומר', offline: 'נשמר במכשיר בלבד' }[st];
+}
+function save() {
+  state.updatedAt = Date.now();
+  localStorage.setItem(KEY, JSON.stringify(state));
+  const { group, ...data } = state;
+  push(data, cloudStatus);
+}
 function toast(t) {
   const el = $('toast'); el.textContent = t; el.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200);
@@ -40,6 +57,7 @@ const lv = (key) => {
 const GROUPS = [
   ['mass', 'המסה', 'כמה מבנים, כמה קומות, וכמה שטח בקומה'],
   ['uses', 'השימושים', 'מסחר, ציבור וגודל דירה'],
+  ['mix', 'התמהיל', 'חלוקת דירות היזם לגדלים'],
   ['lot', 'המגרש והתמורה', 'הבסיס שממנו נגזר הכול'],
   ['park', 'החניה', 'מקומות ומרתפים'],
   ['econ', 'הכלכלה', 'מחיר, עלות והיטל'],
@@ -90,6 +108,9 @@ function renderControls() {
         <div class="chips two">${[['replace', 'מחליף מגורים'], ['add', 'נוסף למעטפת']].map(([v, t]) =>
           `<button data-set="commerceMode" data-v="${v}" class="${p.commerceMode === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`
       + ROWS.uses.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join(''),
+    mix: MIX_TYPES.filter(([k]) => k !== 'r4').map(([k, name]) =>
+        rowHtml(range(k, name, 0, 0.6, 0.01, (v) => Math.round(v * 100) + '%'), p.mix[k], `data-m="${k}"`)).join('')
+      + `<p class="hint">4 חדרים משלימים ל־100%: <b id="r4v">${Math.round(p.mix.r4 * 100)}%</b>. הגדלים נגזרים מדירת היזם הממוצעת.</p>`,
     lot: `<div class="row chipsrow"><span class="lab">${lv('lotNet')}שטח מגרש לחישוב, מ"ר</span>
         <div class="chips">${[[3009, 'מערכת עירונית'], [3058, 'נטו משוער'], [3314, 'רשום']].map(([v, t]) =>
           `<button data-set="lotNet" data-v="${v}" class="${p.lotNet === v ? 'on' : ''}" title="${t}">${n0(v)}<small>${t}</small></button>`).join('')}</div></div>`
@@ -105,6 +126,13 @@ function renderControls() {
 $('controls').addEventListener('input', (e) => {
   const t = e.target; if (t.type !== 'range') return;
   const v = Number(t.value);
+  if (t.dataset.m) {
+    const m = state.params.mix; m[t.dataset.m] = v;
+    m.r4 = Math.max(0, 1 - m.r3 - m.r5 - m.ph);
+    t.previousElementSibling.textContent = Math.round(v * 100) + '%';
+    $('r4v').textContent = Math.round(m.r4 * 100) + '%';
+    state.presetId = null; renderOut(); save(); return;
+  }
   if (t.dataset.b) state.params.buildings[t.dataset.b][t.dataset.f] = v;
   else state.params[t.dataset.k] = v;
   state.presetId = null;
@@ -234,6 +262,9 @@ function renderAreas(p, r) {
   $('areas').innerHTML = `<caption>טבלת שטחים, מ"ר</caption>` + areaRows(p, r).map(([k, name, v]) =>
     `<tr class="${k === 'sum' ? 'sum' : ''}"><th>${COLOR[k] ? `<i class="sw" style="background:${COLOR[k]}"></i>` : '<i class="sw none"></i>'}${name}</th>
      <td>${n0(v)}</td><td class="sh">${k !== 'sum' && r.gross ? Math.round((v / r.gross) * 100) + '%' : ''}</td></tr>`).join('');
+  const mb = mixBreak(p, r.devUnits, MIX_TYPES), mxs = Math.max(...mb.map((x) => x.share), 0.01);
+  $('mix').innerHTML = `<caption>תמהיל דירות היזם ${lv('avgDev')}</caption>` + mb.map((x) =>
+    `<tr><th>${x.name}</th><td>${x.count}</td><td class="barcell"><i style="width:${Math.round((x.share / mxs) * 100)}%"></i></td><td class="sh">${n0(x.size)} מ"ר</td></tr>`).join('');
 }
 
 // ---------- תוצאות ----------
@@ -270,7 +301,7 @@ function renderResults(p, r) {
       <div class="div"><i style="${mg < 0 ? 'inset-inline-end:50%' : 'inset-inline-start:50%'};width:${half}%"></i><em style="inset-inline-start:${50 + (p.target / 0.2) * 50}%"></em><u></u></div>
     </div>
     <p class="rc">הכנסות ${mil(r.revenue)} מ׳ ש"ח, עלות ${mil(r.cost)} מ׳ ש"ח.</p>
-    <p class="cert">המספרים האלה נשענים על <b>${c.fact} עובדות</b>, ${c.estimate} הערכות, ${c.assumption} הנחות ושאלה פתוחה אחת. <a href="#gates">מה סוגר אותן</a></p>`;
+    <p class="cert">המספרים האלה נשענים על <b>${c.fact} עובדות</b>, ${c.estimate} הערכות, ${c.assumption} הנחות ושאלה פתוחה אחת. <a href="#/gates">מה סוגר אותן</a></p>`;
 }
 
 function renderInsight(p, r) {
@@ -321,6 +352,12 @@ function saveCurrent() {
   save(); renderStrip(); toast('החלופה נשמרה בדפדפן הזה');
 }
 
+function recommend() {
+  const r = compute(state.params);
+  state.recommended = { name: `${n0(r.totalUnits)} יח"ד, ${state.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות`, params: clone(state.params) };
+  save(); toast('סומנה כחלופה המומלצת. היא מופיעה בתיק התשובה.');
+}
+
 function renderOut() {
   const p = state.params, r = compute(p);
   renderInsight(p, r); drawElev(p, r); drawPlan(p, r); renderAreas(p, r); renderResults(p, r); renderStrip();
@@ -329,11 +366,14 @@ function renderOut() {
 // ---------- דף פתיחה ----------
 function renderOpen() {
   const ask = [
-    ['מפה ותכנון סטטוטורי', 'טרם', 'ממתין למסמכי התכניות'], ['טבלת מצב קיים', 'טרם', 'ממתין לנסחים ולהיתרים'],
-    ['3 חלופות מסה', 'נבנה', 'במחולל, כולל שמירה והשוואה'], ['טבלת שטחים', 'נבנה', 'מתעדכנת עם כל שינוי'],
-    ['פרוגרמה', 'חלקי', 'חניה ומרתפים כן, תמהיל דירות עדיין לא'], ['חסמים ופעולות', 'חלקי', 'בדף השערים'],
-    ['מסקנה', 'טרם', 'תיגזר מהחלופה שתיבחר'],
+    ['מפה ותכנון סטטוטורי', 'נבנה', 'בדף "קיים ותכנון", לפי סיכומי התיק'], ['טבלת מצב קיים', 'נבנה', 'שלושת הבניינים, עם רמת ודאות לכל נתון'],
+    ['3 חלופות מסה', 'נבנה', 'במחולל, כולל שמירה והשוואה'], ['טבלת שטחים', 'נבנה', 'כולל מטריצת המסחר בתיק התשובה'],
+    ['פרוגרמה', 'נבנה', 'תמהיל, חניה ומרתפים. רמפות ומרחב ציבורי עדיין לא'], ['חסמים ופעולות', 'נבנה', 'בדף "שערים"'],
+    ['מסקנה', 'חלקי', 'החישוב מוכן. עמדת האדריכלית נכתבת בתיק התשובה'],
   ];
+  const pagesMap = [['כריכה', 'רגש', 'מה זה ולמה'], ['פתיחה', 'רוח', 'הפערים, השיטה והמפה הזו'], ['מחולל', 'שכל', 'מזיזים מסה ורואים תוצאה'],
+    ['קיים ותכנון', 'שכל', 'מצב קיים, תכניות וציר זמן'], ['שערים', 'אמון', 'מה סוגר כל הנחה'], ['תשובה', 'יצר', 'המסמך שיוצא החוצה']];
+
   $('open').innerHTML = `
     <div class="headline"><h1>שלושה פערים מפרידים בין <b>202</b> יחידות ל־<b>155</b></h1>
       <p>הכלי לא מחשב עוד מודל. הוא מראה מה יוצא מאותה מסה לפי כל הגדרה, ועל מה כל מספר נשען.</p></div>
@@ -352,7 +392,9 @@ function renderOpen() {
       <article><h2>מה התבקש, ומה כבר כאן</h2>
         <table class="ask">${ask.map(([a, st, n]) => `<tr><th>${a}</th><td class="st ${st === 'נבנה' ? 'ok' : st === 'טרם' ? 'no' : 'mid'}">${st}</td><td>${n}</td></tr>`).join('')}</table>
         <p class="small">מקור יחיד: התיק המאוחד והמודל הביקורתי מיום 22.12.2026. בחינה מקצועית מקדמית בלבד. הרשות המוסמכת היא רמת גן.</p>
-        <a class="go" href="#gen">אל המחולל</a></article>
+        <h2>כל דף והתפקיד שלו</h2>
+        <table class="ask">${pagesMap.map(([a, b, c2]) => `<tr><th>${a}</th><td class="st">${b}</td><td>${c2}</td></tr>`).join('')}</table>
+        <a class="go" href="#/gen">אל המחולל</a></article>
     </div>`;
 }
 
@@ -367,6 +409,7 @@ function renderGates() {
       <td><b class="pr ${pr}">${pr.slice(1) === '0' ? 'מיידי' : pr.slice(1) === '1' ? 'שני' : 'שלישי'}</b></td><td>${who}</td><td><b>${out}</b></td><td>${need}</td>
       <td>${keys.map((k) => `<span class="tag">${lv(k)}${LABELS[k]}</span>`).join('') || 'אין'}</td>
       <td><button data-gate="${i}" class="${state.gates[i] ? 'on' : ''}">${state.gates[i] ? 'נסגר' : 'פתוח'}</button></td></tr>`).join('')}</tbody></table>
+    ${barriersHtml()}
     <p class="small">סדר ההחלטה: קניין וספירה, מסלול ותכנון, ואחריהם שומה ותזרים. תיאום מול רמת גן נעשה בערוצים רשמיים על ידי הגורמים המוסמכים.</p>`;
 }
 $('gates').addEventListener('click', (e) => {
@@ -375,14 +418,22 @@ $('gates').addEventListener('click', (e) => {
 });
 
 // ---------- ניווט ----------
+const PAGES = ['cover', 'open', 'gen', 'site', 'gates', 'answer'];
 function route() {
-  const id = ['open', 'gen', 'gates'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'gen';
+  const h = location.hash.replace(/^#\/?/, '');
+  const id = h === '' ? 'cover' : PAGES.includes(h) ? h : 'gen';
   document.querySelectorAll('.page').forEach((s) => (s.hidden = s.id !== id));
-  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.hash === '#' + id));
+  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.hash === '#/' + id));
+  document.body.dataset.page = id;
   if (id === 'open') renderOpen();
   if (id === 'gates') renderGates();
   if (id === 'gen') renderOut();
+  if (id === 'site') renderSite($('site'));
+  if (id === 'answer') renderAnswer($('answer'), state);
+  scrollTo(0, 0);
 }
+$('answer').addEventListener('input', (e) => { if (e.target.id === 'notes') { state.notes = e.target.value; save(); } });
+$('answer').addEventListener('click', (e) => { if (e.target.id === 'printAnswer') { renderAnswer($('answer'), state); print(); } });
 addEventListener('hashchange', route);
 
 // ---------- תפריט הלוגו ----------
@@ -391,6 +442,7 @@ customElements.define('ai-menu', class extends HTMLElement {
     this.innerHTML = `<button class="logo" aria-label="תפריט פעולות" aria-expanded="false">ק</button>
       <div class="menu" hidden>
         <button data-a="save">שמירת החלופה הנוכחית</button>
+        <button data-a="rec">סימון כחלופה המומלצת</button>
         <button data-a="csv">הורדת טבלת השטחים</button>
         <button data-a="print">הדפסה</button>
         <button data-a="reset">חזרה לחלופה ב</button>
@@ -404,6 +456,7 @@ customElements.define('ai-menu', class extends HTMLElement {
     menu.onclick = (e) => {
       const a = e.target.dataset.a; if (!a) return;
       if (a === 'save') saveCurrent();
+      if (a === 'rec') recommend();
       if (a === 'print') print();
       if (a === 'csv') csv();
       if (a === 'reset') { state.params = clone(PRESETS[1].params); state.presetId = 'b'; save(); renderControls(); route(); }
@@ -421,7 +474,34 @@ function csv() {
   a.download = 'טבלת שטחים קריניצי.csv'; a.click();
 }
 
+// אמנות הכריכה: ארבע נקודות הייחוס עולות זו אחר זו על אותו מגרש
+function coverArt() {
+  const cols = ['#d9d9d6', '#b5b5b1', '#7d7d79', '#141414'];
+  let g = '';
+  PRESETS.forEach((pr, k) => {
+    layout(pr.params).items.forEach((b) => {
+      for (let f = 0; f < b.floors; f++) {
+        g += `<rect x="${b.x}" y="${100 - (f + 1) * 3.3}" width="${b.w}" height="2.9" fill="${cols[k]}" style="animation-delay:${(k * 1.1 + f * 0.035).toFixed(2)}s"/>`;
+      }
+    });
+  });
+  $('coverart').innerHTML = `<svg viewBox="-6 6 104 104" preserveAspectRatio="xMidYMax meet" aria-label="ארבע חלופות המסה">
+    ${g}<rect x="-2" y="100" width="96" height="1.6" fill="#c98a2b"/><line x1="-6" x2="98" y1="100" y2="100" stroke="#141414" stroke-width=".4"/></svg>`;
+}
+coverArt();
+
 // מקרא בסרגל
 $('legend').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<span title="${v.note}"><i class="lv ${k}"></i>${v.name}</span>`).join('');
 renderControls();
 route();
+
+// סנכרון מהענן: הגרסה החדשה יותר מנצחת, ומה שלא נשלח נשלח עכשיו
+pull().then((cloud) => {
+  if (cloud && (cloud.updatedAt || 0) > (state.updatedAt || 0)) {
+    state = fix({ ...cloud, group: state.group });
+    localStorage.setItem(KEY, JSON.stringify(state));
+    renderControls(); route(); cloudStatus('saved');
+  } else if (!cloud || (state.updatedAt || 0) > (cloud.updatedAt || 0)) {
+    if (state.updatedAt) save(); else cloudStatus('saved');
+  } else cloudStatus('saved');
+}).catch(() => cloudStatus('offline'));

@@ -1,0 +1,14 @@
+{
+  "name": "קריניצי 43–47: בדיקת היתכנות",
+  "short_name": "קריניצי",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#6b1d2a",
+  "theme_color": "#6b1d2a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

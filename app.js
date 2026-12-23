@@ -147,7 +147,8 @@ $('controls').addEventListener('click', (e) => {
   state.presetId = null; renderControls(); renderOut(); save();
 });
 $('controls').addEventListener('toggle', (e) => {
-  if (e.target.open) { state.group = e.target.dataset.g; save(); }
+  // פתיחת קבוצה היא העדפת תצוגה של המכשיר: נשמרת מקומית, בלי לגעת בענן ובלי לשנות את חותמת הזמן
+  if (e.target.open) { state.group = e.target.dataset.g; localStorage.setItem(KEY, JSON.stringify(state)); }
 }, true);
 
 // ---------- חלוקת קומות לשימושים ----------
@@ -497,6 +498,9 @@ route();
 
 // סנכרון מהענן: הגרסה החדשה יותר מנצחת, ומה שלא נשלח נשלח עכשיו
 pull().then((cloud) => {
+  const valid = cloud && cloud.params && Array.isArray(cloud.params.buildings) && cloud.params.buildings.length === 3
+    && cloud.params.buildings.every((b) => b && typeof b.floors === 'number' && typeof b.plate === 'number');
+  if (cloud && !valid) cloud = null; // מצב פגום בענן לא נטען, והמצב התקין שבמכשיר יחליף אותו בשמירה הבאה
   if (cloud && (cloud.updatedAt || 0) > (state.updatedAt || 0)) {
     state = fix({ ...cloud, group: state.group });
     localStorage.setItem(KEY, JSON.stringify(state));

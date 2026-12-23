@@ -47,7 +47,7 @@ console.log('התמהיל ומטריצת המסחר תקינים');
 // המסלול: שמונה שלבים ו-33 מסכים: 32 שאושרו במפת הניווט, ומסך המפה התלת־ממדית שנוסף אחריהם
 const { STAGES, total, LEGACY } = await import('../journey.js');
 assert.equal(STAGES.length, 8);
-assert.equal(total(), 33);
+assert.equal(total(), 39);
 for (const [s, k] of Object.values(LEGACY)) assert.ok(STAGES[s - 1].screens[k - 1]);
 for (const st of STAGES) for (const x of st.screens) assert.ok(x.host || (x.title && x.lead && x.q && x.src && x.level), x.name);
-console.log('המסלול שלם: 8 שלבים ו-33 מסכים');
+console.log('המסלול שלם: 8 שלבים ו-39 מסכים');

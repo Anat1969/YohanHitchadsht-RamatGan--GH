@@ -1,0 +1,248 @@
+// המסלול: שמונה שלבים, מסך אחד לכל שאלה. כל מסך בנוי משלוש שכבות: השורה, הפירוט, המקור.
+import { compute, mixBreak, commerceMatrix } from './model.js';
+import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
+import { siteMap, timeline, barriersHtml, altRow } from './pages.js';
+
+const TOL = 0.005;
+const n0 = (v) => Math.round(v).toLocaleString('he-IL');
+const n2 = (v) => v.toFixed(2);
+const pct = (v) => (v * 100).toFixed(1) + '%';
+const esc = (t) => String(t).replace(/</g, '&lt;');
+const LV = { 'עובדה': 'fact', 'הערכה': 'estimate', 'הנחה': 'assumption', 'פתוח': 'open' };
+const mk = (level) => `<i class="lv ${LV[level] || level}" title="${level}"></i>`;
+const fv = (f) => `${mk(f.level)}${typeof f.value === 'number' ? n0(f.value) : f.value}`;
+const big = (v, l, cls = '') => `<div class="big ${cls}"><b>${v}</b><span>${l}</span></div>`;
+const list = (a) => `<ul class="plain">${a.map((t) => `<li>${t}</li>`).join('')}</ul>`;
+const tb = (head, rows, cls = '') => `<table class="tb ${cls}">${head ? `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</tbody></table>`;
+const toGen = '<a class="go sm" href="#/5/4">לשנות במחולל</a>';
+
+// ---------- טעינת מודל הידע ----------
+let K = null;
+export async function loadKnowledge() {
+  if (K) return K;
+  const names = ['existing', 'planning', 'alternatives', 'economics', 'gaps', 'decisions'];
+  const got = await Promise.all([...names.map((n) => fetch(`knowledge/model/${n}.json`).then((r) => r.json())), fetch('knowledge/sources/index.json').then((r) => r.json())]);
+  K = Object.fromEntries(names.map((n, i) => [n, got[i]])); K.sources = got[6];
+  return K;
+}
+
+// ---------- יתרונות, חסרונות ומשמעויות של חלופה, מחושבים מהמודל ----------
+function verdict(p) {
+  const r = compute(p), pro = [], con = [], mean = [];
+  const top = Math.max(...p.buildings.map((b) => b.floors));
+  (r.ratioSell <= p.farCap + TOL ? pro : con).push(`יחס לפי שטח סחיר ${n2(r.ratioSell)}, מול תקרה של ${n2(p.farCap)}`);
+  (r.ratioGross <= p.farCap + TOL ? pro : con).push(`יחס לפי ברוטו עילי ${n2(r.ratioGross)}`);
+  (r.margin >= p.target ? pro : con).push(`רווח <span dir="ltr">${pct(r.margin)}</span> בבדיקת לחץ, מול יעד של ${Math.round(p.target * 100)}%`);
+  (r.basementFloors <= 4 ? pro : con).push(`כ־${r.basementFloors.toFixed(1)} קומות מרתף ל־${n0(r.stalls)} חניות`);
+  (r.coverage <= 0.5 ? pro : con).push(`תכסית ${Math.round(r.coverage * 100)}%`);
+  mean.push(top <= 10 ? 'גובה של עד 10 קומות מתאים למסלול ההיתרים הנפרדים, שמוגבל ב־1,650 מ"ר לאיחוד.' : `גובה של ${top} קומות מחייב תכנית מפורטת, והיא נשענת על רג/1 שעדיין בהליך.`);
+  mean.push(`מכפיל של ${(r.totalUnits / p.existingUnits).toFixed(2)} על ${p.existingUnits} דירות קיימות. התקדים ברחוב: כ־3.21.`);
+  return { r, pro, con, mean, top };
+}
+
+function altScreen(i) {
+  return {
+    name: `חלופה ${i + 1}`, family: 'alt',
+    q: 'מה החלופה הזו נותנת, מה היא עולה, ומה היא מחייבת?',
+    title: (c) => { const s = c.state.saved[i]; if (!s) return `חלופה ${i + 1} <b>עדיין לא נבנתה</b>`; const r = compute(s.params); return `חלופה ${i + 1}: <b>${n0(r.totalUnits)} יחידות</b>, ${r.ratioGross > s.params.farCap + TOL ? 'חורגת לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}`; },
+    lead: (c) => {
+      const s = c.state.saved[i];
+      if (!s) return `<div class="empty"><p>שלוש החלופות הן שלך. בונים אותן במחולל ושומרים, והן מופיעות כאן.</p>
+        <p>אפשר להתחיל מאחת מנקודות הייחוס של התיק:</p>
+        <p>${PRESETS.map((x, j) => `<button class="go sm" data-start="${j}">חלופה ${x.name}: ${x.shape}</button>`).join(' ')}</p></div>`;
+      const v = verdict(s.params);
+      return `<div class="altc"><div class="altn">${i + 1}</div><div class="altd">${c.mini(s.params)}<b>${esc(s.name)}</b>
+          <span>${s.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות</span>
+          <button class="go sm" data-open="${i}">פתיחה במחולל</button></div>
+        <div class="bigs">${big(n0(v.r.totalUnits), 'יחידות')}${big(n0(v.r.gross), 'מ"ר ברוטו עילי')}${big(n2(v.r.ratioGross), 'יחס ברוטו', v.r.ratioGross > s.params.farCap + TOL ? 'bad' : 'ok')}${big(`<span dir="ltr">${pct(v.r.margin)}</span>`, 'רווח', v.r.margin < 0 ? 'bad' : '')}</div></div>
+        <div class="pc"><div><h3>יתרונות</h3>${v.pro.length ? list(v.pro) : '<p class="mid">אין, לפי המדדים שנבדקו.</p>'}</div>
+          <div><h3>חסרונות</h3>${v.con.length ? list(v.con) : '<p class="mid">אין, לפי המדדים שנבדקו.</p>'}</div>
+          <div><h3>משמעויות</h3>${list(v.mean)}</div></div>`;
+    },
+    src: 'חישוב המחולל, לפי נוסחאות המודל הביקורתי (D03). ספי ההשוואה הם הנחות: תקרת הרח"ק, יעד הרווח, 4 מרתפים ותכסית של 50%.', level: 'הנחה',
+  };
+}
+
+// ---------- השלבים והמסכים ----------
+export const STAGES = [
+  { name: 'התחלה', screens: [
+    { name: 'כריכה', host: 'cover' },
+    { name: 'הפנייה', q: 'מה התבקש?', title: () => 'ארבע שאלות, שבעה תוצרים, ו<b>מספר יחידות שאסור לקבע מראש</b>',
+      lead: () => `<ol class="qs">${K.decisions.questions.map((x) => `<li>${x.text}</li>`).join('')}</ol>`,
+      more: () => tb(['תוצר מבוקש', 'עונה על', 'איפה במסלול'], K.decisions.deliverables.map((d, i) => [d.name, d.answers.map((a) => 'שאלה ' + a.slice(1)).join(', '),
+        ['<a href="#/2/4">2.4</a>', '<a href="#/2/2">2.2</a>', '<a href="#/5/1">שלב 5</a>', '<a href="#/4/2">4.2</a>', '<a href="#/4/3">4.3</a>', '<a href="#/3/4">3.4</a>', '<a href="#/6/4">6.4</a>'][i]])),
+      src: 'בקשה לבדיקת היתכנות אדריכלית (D06), עמ׳ 1 ו־2.', level: 'עובדה' },
+    { name: 'גבולות הבחינה', q: 'מה מותר ומה לא, ואיך קוראים את המספרים?', title: () => 'בחינה מקצועית בלבד: <b>כל מספר כאן הוא תרחיש</b>, לא זכות',
+      lead: () => { const c = Object.values(CERTAINTY).reduce((a, [l]) => ((a[l] = (a[l] || 0) + 1), a), {});
+        return `<div class="two"><div><h3>הגבולות</h3>${list(K.decisions.boundaries)}</div><div><h3>ארבע רמות ודאות</h3>
+          <ul class="lvlist">${Object.entries(LEVELS).map(([k, v]) => `<li><i class="lv ${k}"></i><b>${v.name}</b> ${v.note}</li>`).join('')}</ul>
+          <p class="mark">המחולל נשען היום על ${c.fact || 0} עובדות, ${c.estimate || 0} הערכות ו־${c.assumption || 0} הנחות.</p></div></div>`; },
+      more: () => `<h3>עקרונות העבודה</h3>${list(K.decisions.principles)}<p><b>החלטת הביניים:</b> ${K.decisions.interimDecision.value}. ${K.decisions.interimDecision.note}.</p>`,
+      src: 'התיק המאוחד (D02), עמ׳ 1 ו־8.', level: 'עובדה' },
+    { name: 'המקורות', q: 'על מה נשענים, ומה עוד לא נקרא?', title: () => `<b>${K.sources.archive.files} מסמכי מקור</b>, ואף אחד מהם עוד לא נקרא`,
+      lead: () => { const d = K.sources.derived, rd = d.filter((x) => x.status.startsWith('נקרא במלואו')).length;
+        return `<div class="bigs">${big(K.sources.archive.files, 'מסמכי מקור בארכיון')}${big(K.sources.archive.read, 'מהם נקראו', 'bad')}${big(`${rd} מתוך ${d.length}`, 'מסמכים מעובדים שנקראו')}${big(K.sources.totals.scanned, 'סריקות שלא פוענחו')}</div>
+          <p class="mark">כל מה שידוע כאן על התכניות ועל הנסחים מגיע מסיכומי התיק ומגרוק, לא מקריאת המסמכים עצמם.</p>`; },
+      more: () => tb(['תיקייה בארכיון', 'קבצים'], Object.entries(K.sources.totals.byFolder).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v]), 'half')
+        + tb(['מסמך מעובד', 'תפקיד', 'מצב'], K.sources.derived.map((x) => [`${x.id} · ${x.title}`, x.role, x.status])),
+      src: 'אינדקס המקורות, שנבנה מאינדקס גרוק (G08) ולא אומת מול הארכיון.', level: 'הערכה' },
+  ] },
+  { name: 'מצב קיים', family: 'existing', screens: [
+    { name: 'המתחם', q: 'איפה, כמה שטח, ומה הקו הכחול?', title: () => '<b>3,314 מ"ר רשומים</b>, 3,058 נטו משוער, ו־49 מ"ר שאיש לא מדד',
+      lead: () => `<figure class="smap">${siteMap()}</figure>`,
+      more: () => { const s = K.existing.site; return tb(['נתון', 'ערך', 'הערה'], [['שטח רשום', fv(s.registeredArea), ''], ['רצועת דרך', fv(s.roadStrip), s.roadStrip.note], ['נטו משוער', fv(s.netArea), s.netArea.note],
+        ['במערכת העירונית', fv(s.gisArea), s.gisArea.note], ['חזית לרחוב, מטר', fv(s.frontage), s.frontage.note], ['עומק, מטר', fv(s.depth), s.depth.note], ['חלקה 404', mk(s.parcel404.level), s.parcel404.value + '. ' + s.parcel404.note]]); },
+      src: 'התיק המאוחד (D02), עמ׳ 2 ו־3. הקו הכחול ראשוני ואינו מדידה.', level: 'הערכה' },
+    { name: 'שלושת הבניינים', q: 'מה עומד היום, בניין אחר בניין?', title: () => 'שלושה בניינים, <b>47 דירות</b> לצורך חישוב בלבד',
+      lead: () => `<div class="cards3">${K.existing.buildings.map((b) => `<div class="bc"><h3>${b.address}</h3><span>חלקה ${b.parcel}</span>
+        <b>${fv(b.units)}</b><span>יחידות</span><b>${fv(b.unitArea)}</b><span>מ"ר דירות</span><p>${b.floors.value || 'גובה לא ידוע'}</p></div>`).join('')}</div>`,
+      more: () => tb(['כתובת', 'רשום', 'נטו', 'ממוצע לדירה', 'הערת המקור', 'היתרים'], K.existing.buildings.map((b) => [b.address, fv(b.registered), fv(b.net), b.avgUnit ? fv(b.avgUnit) : 'לא ידוע', b.units.note || b.basis || '', b.permits || 'אין בתיק']))
+        + `<p class="small">${K.existing.totals.units.note}. שטח רשום אינו בהכרח שטח מזכה.</p>`,
+      src: 'נסחים מיום 21.12.2026 (S01 עד S03), דרך התיק המאוחד, עמ׳ 2.', level: 'עובדה' },
+    { name: 'רישום וקניין', q: 'איך רשומים הבניינים, ומה עובר לשלב המשפטי?', title: () => 'שני בתים משותפים ומושע אחד: <b>בבניין 47 אין דירות רשומות</b>',
+      lead: () => `<div class="cards3">${K.existing.buildings.map((b) => `<div class="bc"><h3>${b.address}</h3><b class="reg">${b.registration}</b><p>${b.units.note || b.units.value + ' תתי חלקות'}</p></div>`).join('')}</div>`,
+      more: () => `<h3>נושאים לשלב המשפטי</h3>${list(K.existing.legalStage.items)}<p class="small">${K.existing.legalStage.note}</p>`,
+      src: 'התיק המאוחד (D02), עמ׳ 2. הנסחים המרוכזים אינם תחליף לנסחים מלאים.', level: 'עובדה' },
+    { name: 'התכנון החל', q: 'מה בתוקף, ומה עדיין בהליך?', title: () => 'מה שבתוקף <b>אינו מקנה זכויות למתחם</b>, ומה שמקנה עדיין בהליך',
+      lead: () => { const P = K.planning.plans, inF = P.filter((p) => !/בהליך|לא נבדקה|לפי גרוק/.test(p.status.value)), rest = P.filter((p) => !inF.includes(p));
+        const col = (t, a, cls) => `<div class="pcol ${cls}"><h3>${t}</h3>${a.map((p) => `<p><b>${p.id}</b> ${p.meaning}.</p>`).join('')}</div>`;
+        return `<div class="two">${col('בתוקף', inF, 'in')}${col('בהליך או לא נבדק', rest, 'out')}</div><p class="mark">${K.planning.principle}</p>`; },
+      more: () => tb(['תכנית', 'מעמד', 'תחולה', 'תוכן'], K.planning.plans.map((p) => [`${p.id}<small>${p.number || ''}</small>`, fv(p.status) + (p.status.note ? `<small>${p.status.note}</small>` : ''), p.applies, p.content])),
+      src: 'התיק המאוחד (D02), עמ׳ 4, ודוח גרוק (G02), פרק 4. ההוראות עצמן לא נקראו.', level: 'הערכה' },
+    { name: 'מגבלות השטח', q: 'מה מגביל את העומק ואת הרוחב?', title: () => 'שלוש מגבלות קובעות <b>כמה עמוק וכמה רחב</b> אפשר לבנות',
+      lead: () => `<div class="cards3">
+        <div class="bc"><h3>רדיוס מגן מים</h3><b class="reg">${mk('עובדה')}בתוך התחום</b><p>תנאי להיתר: אישור משרד הבריאות. העומק המותר לא נקבע.</p></div>
+        <div class="bc"><h3>רצועת דרך</h3><b class="reg">${mk('הערכה')}256 מ"ר</b><p>127 בחלקה 303 ו־129 בחלקה 302. גורעת מהשטח נטו.</p></div>
+        <div class="bc"><h3>דיפון ושכנים</h3><b class="reg">${mk('פתוח')}לא נבדק</b><p>אזור בנוי בצפיפות. תכנית עוגני הדיפון לא נבדקה במלואה.</p></div></div>`,
+      more: () => tb(['נושא', 'מה ידוע', 'מה נדרש לברר'], BARRIERS.filter((b) => /רדיוס|קו כחול|שכנים|תנועה/.test(b[0])).map((b) => [b[0], b[1], b[2]])),
+      src: 'התיק המאוחד (D02), עמ׳ 3, ודפי המידע התכנוני (S04).', level: 'הערכה' },
+    { name: 'ציר הזמן', q: 'מה קרה ומתי, ומה עוד פתוח?', title: () => 'התאריך שהכול תלוי בו <b>עוד לא נקבע</b>',
+      lead: () => timeline(),
+      more: () => tb(['מתי', 'מה'], TIMELINE.map(([, d, t, l]) => [d, `<i class="lv ${l}"></i>${t}`]), 'half'),
+      src: 'התיק המאוחד (D02), עמ׳ 4 ו־9.', level: 'עובדה' },
+  ] },
+  { name: 'ניתוח', screens: [
+    { name: 'שלושת הפערים', q: 'איפה המספרים מתפצלים?', title: () => 'שלושה פערים מפרידים בין <b>202</b> יחידות ל־<b>155</b>',
+      lead: () => `<div class="cards3">
+        <div class="gap"><h3>שטח</h3><div><b>3,058</b><i>מול</i><b>3,009</b></div><p>נטו משוער מול המערכת העירונית. בסיס החישוב של הרח"ק.</p></div>
+        <div class="gap"><h3>רח"ק</h3><div><b>6.77</b><i>מול</i><b class="bad">8.60</b></div><p>לפי שטח סחיר בלבד, מול הברוטו העילי כולו.</p></div>
+        <div class="gap"><h3>כדאיות</h3><div><b>17.6%</b><i>מול</i><b class="bad">4.1%</b></div><p>עם הכנסות נלוות שלא אומתו, ובלעדיהן.</p></div></div>`,
+      more: () => `<p>${K.alternatives.keyCorrection}</p>` + tb(['הגשר בחלופת 202', 'מיליון שקלים', 'הסבר'], K.economics.bridge202),
+      src: 'התיק המאוחד (D02), עמ׳ 5 ו־6.', level: 'הערכה' },
+    { name: 'סתירות בין המקורות', q: 'איפה המקורות חלוקים, ומי גובר?', title: () => { const o = K.gaps.contradictions.filter((c) => c.resolution.startsWith('פתוח')).length; return `<b>${K.gaps.contradictions.length} סתירות</b> בין המקורות, ו־${o} מהן עדיין פתוחות`; },
+      lead: () => tb(['נושא', 'גרסה אחת', 'גרסה שנייה', 'מה זה קובע'], K.gaps.contradictions.filter((c) => c.resolution.startsWith('פתוח')).map((c) => [c.subject, c.a, c.b, c.impact])),
+      more: () => tb(['נושא', 'גרסה אחת', 'גרסה שנייה', 'הכרעה'], K.gaps.contradictions.filter((c) => !c.resolution.startsWith('פתוח')).map((c) => [c.subject, c.a, c.b, c.resolution])),
+      src: 'השוואה בין התיק המאוחד (D02) לדוח גרוק (G02). בסתירה, התיק גובר.', level: 'עובדה' },
+    { name: 'שני המסלולים', q: 'נפרד או מאוחד, ומה חוסם כל אחד?', title: () => 'שני מסלולים אפשריים, <b>ולכל אחד חסם משלו</b>',
+      lead: () => `<div class="two">${K.planning.routes.map((r) => `<div class="pcol"><h3>${r.name}</h3><p><b>הבסיס:</b> ${r.basis}.</p><p><b>מתאים ל:</b> ${r.fits}.</p><p class="bad"><b>החסם:</b> ${r.barrier}.</p></div>`).join('')}</div>
+        <p class="mark">בלי החלטה מוסמכת אין להציג 18 ועוד 12 או 25 ועוד 12 קומות כמתווה מאושר.</p>`,
+      more: () => `<h3>מה צריך לברר כדי להכריע</h3>${list(K.planning.openWithCity)}`,
+      src: 'התיק המאוחד (D02), עמ׳ 4.', level: 'הערכה' },
+    { name: 'חסמים', q: 'מה עלול לעצור, ומי מברר?', title: () => `<b>${BARRIERS.length} חסמים</b>, ורובם שאלה אחת לרשות`,
+      lead: () => barriersHtml(), src: 'התיק המאוחד (D02), עמ׳ 3, 4 ו־8, והבקשה (D06).', level: 'הערכה' },
+    { name: 'הזדמנויות', q: 'מה פועל לטובת המתחם?', title: () => 'שני דברים פועלים לטובת המתחם, <b>ואף אחד מהם אינו זכות</b>',
+      lead: () => { const p = K.planning.precedent, m = K.planning.plans.find((x) => x.id === 'תמ"א 70');
+        return `<div class="two"><div class="pcol"><h3>תקדים ברחוב</h3><div class="big"><b>3.21</b><span>מכפיל במגרש שכן</span></div><p>${p.name}. ${p.fact}.</p><p class="mid">${p.limit}.</p></div>
+          <div class="pcol"><h3>קרבה למטרו</h3><div class="big"><b>${mk('פתוח')}טבעת</b><span>טעון אימות</span></div><p>${m.content}.</p><p class="mid">${m.meaning}.</p></div></div>`; },
+      src: 'התיק המאוחד (D02), עמ׳ 4. המרחק מהתחנה לפי גרוק ולא אומת.', level: 'הערכה' },
+  ] },
+  { name: 'מצב מוצע', family: 'proposed', screens: [
+    { name: 'עקרונות', q: 'לפי מה מתכננים?', title: () => 'המסה היא הקלט, <b>והיחידות הן התוצאה</b>',
+      lead: () => `<ol class="qs">${K.decisions.principles.map((t) => `<li>${t}</li>`).join('')}</ol>`,
+      more: () => `<p>${K.alternatives.generator}</p><p>${K.alternatives.status}</p>`,
+      src: 'התיק המאוחד (D02), עמ׳ 5: "לא לתכנן לאחור כדי להצדיק מספר יעד".', level: 'עובדה' },
+    { name: 'שימושים', q: 'מגורים, מסחר וציבור: כמה מכל אחד?', title: (c) => { const r = compute(c.state.params); return `ארבעה שימושים חולקים מעטפת אחת של <b>${n0(r.gross)} מ"ר</b>`; },
+      lead: (c) => { const p = c.state.params, r = compute(p), parts = [['מגורים תמורה', r.returnArea, '#8a8582'], ['מגורים יזם', r.saleArea, '#4a121c'], ['מסחר', p.commerce, '#c98a2b'], ['ציבורי', p.publicArea, '#2f6f9f'], ['שטחי שירות', r.service, '#d9c7a8']];
+        return `<div class="stack">${parts.map(([n, v, col]) => `<i style="flex:${Math.max(v, 1)};background:${col}" title="${n}"></i>`).join('')}</div>
+          <div class="bigs">${parts.map(([n, v, col]) => `<div class="big"><b><i class="sw" style="background:${col}"></i>${n0(v)}</b><span>${n}, ${Math.round((v / r.gross) * 100)}%</span></div>`).join('')}</div><p>${toGen}</p>`; },
+      more: () => `<p><b>השאלה על המסחר:</b> ${K.alternatives.commerceQuestion.ask}. התשובה במסך <a href="#/6/3">6.3</a>.</p><p class="small">${K.alternatives.shared.excluded}.</p>`,
+      src: 'החלופה שבמחולל כרגע. היקפי המסחר והציבור הם הנחות, לא דרישת רשות.', level: 'הנחה' },
+    { name: 'תמהיל', q: 'אילו דירות, ובאיזה גודל?', title: (c) => { const r = compute(c.state.params); return `<b>${r.devUnits} דירות יזם</b> ועוד ${c.state.params.existingUnits} דירות תמורה`; },
+      lead: (c) => { const p = c.state.params, r = compute(p), mix = mixBreak(p, r.devUnits, MIX_TYPES), mx = Math.max(...mix.map((x) => x.count), 1);
+        return `<table class="tb mixl"><tbody>${mix.map((x) => `<tr><th>${x.name}</th><td class="num">${x.count}</td><td class="barcell"><i style="width:${(x.count / mx) * 100}%"></i></td><td>${n0(x.size)} מ"ר</td></tr>`).join('')}</tbody></table><p>${toGen}</p>`; },
+      more: (c) => { const p = c.state.params, r = compute(p); return `<p>דירת תמורה ממוצעת: <b>${n0(r.returnArea / p.existingUnits)} מ"ר</b>. ${K.economics.returnRule}</p>`; },
+      src: 'החלופה שבמחולל כרגע. גדלי הדירות והחלוקה הם הנחות, לא תקן.', level: 'הנחה' },
+    { name: 'חניה ומרתף', q: 'כמה חניות, כמה קומות מרתף, ומה מגביל?', title: (c) => { const r = compute(c.state.params); return `<b>${n0(r.stalls)} חניות</b> דורשות כ־${r.basementFloors.toFixed(1)} קומות מרתף, בתוך רדיוס מגן`; },
+      lead: (c) => { const r = compute(c.state.params); return `<div class="bigs">${big(n0(r.stalls), 'מקומות חניה')}${big(n0(r.basement), 'מ"ר מרתף')}${big(r.basementFloors.toFixed(1), 'קומות מרתף', r.basementFloors > 4 ? 'bad' : '')}</div>
+        <p class="mark">העומק המותר תלוי בחוות דעת הידרולוגית שעוד לא הוזמנה. רמפות, אשפה, כיבוי ונגישות לא תוכננו.</p><p>${toGen}</p>`; },
+      more: () => tb(['נקודת ייחוס', 'חניות', 'מרתף, מ"ר'], K.alternatives.alternatives.map((a) => [a.name, n0(a.stalls), n0(a.basement)]), 'half'),
+      src: 'החלופה שבמחולל כרגע. יחס החניה הוא אומדן, לא תקן.', level: 'הנחה' },
+  ] },
+  { name: 'חלופות', family: 'alt', screens: [altScreen(0), altScreen(1), altScreen(2), { name: 'המחולל', host: 'gen' }] },
+  { name: 'בחירה', screens: [
+    { name: 'השוואה', q: 'איך החלופות נראות זו לצד זו?', title: (c) => { const ok = PRESETS.map((x) => compute(x.params)).filter((r, i) => r.ratioGross <= PRESETS[i].params.farCap + TOL && r.margin >= PRESETS[i].params.target).length;
+        return ok ? `<b>${ok}</b> מנקודות הייחוס עומדות גם בתקרה וגם ביעד הרווח` : 'אף נקודת ייחוס <b>אינה עומדת גם בתקרה וגם ביעד הרווח</b>'; },
+      lead: (c) => `<table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>רווח</th></tr></thead><tbody>
+        ${c.state.saved.map((x, i) => altRow(`חלופה ${i + 1}: ${esc(x.name)}`, x.params, 'mine')).join('')}${PRESETS.map((x) => altRow('ייחוס ' + x.name, x.params)).join('')}</tbody></table>
+        ${c.state.saved.length ? '' : '<p class="mid">החלופות שלך יופיעו כאן אחרי שתישמרנה במחולל.</p>'}`,
+      src: 'חישוב המחולל. נקודות הייחוס מהתיק המאוחד (D02), עמ׳ 5.', level: 'הנחה' },
+    { name: 'רגישות', q: 'מה קורה כשהמחיר, העלות או התמורה זזים?', title: () => 'ירידה של 5% במחיר <b>הופכת את חלופת 202 להפסדית</b>',
+      lead: () => { const S = K.economics.sensitivity202, mx = Math.max(...S.map((x) => Math.abs(x[1])));
+        return `<table class="tb sens"><tbody>${S.map(([n, v, p]) => `<tr><th>${n}</th><td class="num ${v < 0 ? 'bad' : ''}" dir="ltr">${v}</td><td class="barcell"><i class="${v < 0 ? 'neg' : ''}" style="width:${(Math.abs(v) / mx) * 100}%"></i></td><td dir="ltr">${p}%</td></tr>`).join('')}</tbody></table>
+          <p class="small">רווח במיליוני שקלים בחלופת 202, מול בסיס של 21.2 מיליון ו־4.1%.</p>`; },
+      more: () => { const b = K.economics.breakEven202; return `<p>מחיר איזון: <b>${n0(b.zero)}</b> שקלים למ"ר. לרווח של 16%: ${n0(b.p16)}. לרווח של 18%: ${n0(b.p18)}. ${b.note}.</p><p>${K.economics.returnRule}</p>`; },
+      src: 'התיק המאוחד (D02), עמ׳ 7. כלי סינון, לא שומה.', level: 'הערכה' },
+    { name: 'מסחר', q: 'מסחר של 900, 1,500 או 2,000 מ"ר: נוסף או מחליף?', title: (c) => { const mx = commerceMatrix(c.state.params); return `באותה מעטפת, מסחר גדול <b>גורע ${mx[0][0].units - mx[0][2].units} יחידות</b>`; },
+      lead: (c) => { const mx = commerceMatrix(c.state.params); return `<table class="tb"><thead><tr><th></th>${mx[0].map((x) => `<th>${n0(x.commerce)} מ"ר</th>`).join('')}</tr></thead>
+        <tbody>${mx.map((row) => `<tr><th>${row[0].mode === 'add' ? 'נוסף למעטפת' : 'מחליף מגורים'}</th>${row.map((x) => `<td><b>${n0(x.units)}</b> יח"ד · ברוטו ${n0(x.gross)} · יחס ${n2(x.ratioGross)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+        <p class="mark">כמסחר נוסף, מספר היחידות נשמר והברוטו גדל. השאלה "נוסף או מחליף" משנה יותר מהיקף המסחר עצמו.</p>`; },
+      src: 'חישוב המחולל על החלופה הנוכחית. שאלה 3 בבקשה (D06).', level: 'הנחה' },
+    { name: 'ההמלצה', q: 'איזו חלופה לקדם לבדיקה, ולמה?', title: (c) => (c.state.recommended ? `החלופה המומלצת: <b>${esc(c.state.recommended.name)}</b>` : 'ההמלצה היא שלך, <b>וטרם סומנה חלופה</b>'),
+      lead: (c) => `<div class="two"><div><h3>החלופה</h3>${c.state.recommended ? `<table class="tb"><tbody>${altRow(esc(c.state.recommended.name), c.state.recommended.params, 'sum')}</tbody></table>` : '<p class="mid">בוחרים חלופה במחולל ומסמנים אותה כאן.</p>'}
+          <p><button class="go sm" data-rec="1">סימון החלופה שבמחולל כמומלצת</button></p></div>
+        <div><h3>עמדת האדריכלית</h3><textarea data-notes="1" maxlength="4000" placeholder="איזו חלופה אפשר לקדם לבדיקה ומדוע, ומה חסר. הטקסט נשמר ונכנס לתיק התשובה.">${esc(c.state.notes || '')}</textarea></div></div>`,
+      src: 'המסקנה המחושבת אינה המלצה. ההמלצה נכתבת כאן, בידי האדריכלית.', level: 'פתוח' },
+  ] },
+  { name: 'יישום', screens: [
+    { name: 'השערים', host: 'gates' },
+    { name: 'משימות ואחריות', q: 'מי עושה מה, ובאיזה סדר?', title: () => { const t = K.decisions.tasks.filter((x) => x.priority === 'מיידי'); return `<b>${t.length} משימות מיידיות</b>, ו־${t.filter((x) => x.owner.includes('אדריכל')).length} מהן נוגעות לאדריכל`; },
+      lead: () => tb(['עדיפות', 'אחריות', 'מה נדרש', 'תנאי המשך'], K.decisions.tasks.map((t) => [`<b class="prio">${t.priority}</b>`, t.owner, t.need, t.exit])),
+      more: () => `<h3>ארבעה שערי החלטה</h3>${list(K.decisions.gates.map((g) => `<b>${g.id}</b> ${g.name}`))}<h3>לוח זמנים משוער</h3>${list(K.decisions.roadmapEstimate.phases)}<p class="small">${K.decisions.roadmapEstimate.note}.</p>`,
+      src: 'התיק המאוחד (D02), עמ׳ 8. לוח הזמנים מדוח גרוק (G02), פרק 11.', level: 'עובדה' },
+    { name: 'מול רמת גן', q: 'מה צריך לברר ברשות?', title: () => `<b>${K.planning.openWithCity.length} שאלות לרשות</b>, בערוץ רשמי בלבד`,
+      lead: () => `<ol class="qs">${K.planning.openWithCity.map((t) => `<li>${t}</li>`).join('')}</ol><p class="mark">תיאום מול רמת גן נעשה בערוצים רשמיים, בידי הגורמים המוסמכים.</p>`,
+      more: () => tb(['נושא', 'מה נדרש לברר', 'מי'], BARRIERS.map((b) => [b[0], b[2], b[3]])),
+      src: 'התיק המאוחד (D02), עמ׳ 4 ו־8.', level: 'עובדה' },
+  ] },
+  { name: 'סיכום', screens: [
+    { name: 'תיק התשובה', host: 'answer' },
+    { name: 'מה חסר', q: 'אילו נתונים חסרים, ואיך משלימים?', title: () => { const m = K.gaps.missing; return `<b>${m.length} נתונים חסרים</b>, ו־${m.filter((x) => x.priority === 'מיידי').length} מהם מיידיים`; },
+      lead: () => tb(['מה חסר', 'מי משלים', 'עדיפות', 'מה זה חוסם'], K.gaps.missing.map((m) => [m.need, m.who, `<b class="prio">${m.priority}</b>`, m.blocks])),
+      more: (c) => `<p>${K.gaps.unread.consequence}.</p><p><b>${GATES.filter((_, i) => !c.state.gates[i]).length} מתוך ${GATES.length}</b> שערי ההחלטה עדיין פתוחים.</p>`,
+      src: 'התיק המאוחד (D02), עמ׳ 8, ואינדקס הפערים של גרוק (G08).', level: 'עובדה' },
+  ] },
+];
+
+export const LEGACY = { '': [1, 1], open: [1, 2], gen: [5, 4], site: [2, 1], gates: [7, 1], answer: [8, 1] };
+export const total = () => STAGES.reduce((s, x) => s + x.screens.length, 0);
+
+function neighbor(s, k, d) {
+  let i = s - 1, j = k - 1 + d;
+  if (j < 0) { i--; if (i < 0) return null; j = STAGES[i].screens.length - 1; }
+  if (j >= STAGES[i].screens.length) { i++; if (i >= STAGES.length) return null; j = 0; }
+  return { s: i + 1, k: j + 1, scr: STAGES[i].screens[j], stage: STAGES[i] };
+}
+
+export function renderStages(el, s) {
+  el.innerHTML = STAGES.map((st, i) => `<a href="#/${i + 1}/1" class="${i + 1 === s ? 'on' : ''}" title="${st.name}"><i>${i + 1}</i><span>${st.name}</span></a>`).join('');
+}
+
+export function renderFoot(el, s, k, legend) {
+  const st = STAGES[s - 1], pv = neighbor(s, k, -1), nx = neighbor(s, k, 1);
+  el.innerHTML = `${pv ? `<a class="pv" href="#/${pv.s}/${pv.k}">הקודם</a>` : '<span class="pv"></span>'}
+    <span class="dots">${st.screens.map((x, j) => `<a href="#/${s}/${j + 1}" class="${j + 1 === k ? 'on' : ''}" title="${s}.${j + 1} ${x.name}"></a>`).join('')}<em>${s}.${k} ${st.screens[k - 1].name}</em></span>
+    <span class="lg">${legend}</span>
+    ${nx ? `<a class="nx" href="#/${nx.s}/${nx.k}">${nx.s !== s ? `הבא, שלב ${nx.s}: ${nx.stage.name}` : 'הבא: ' + nx.scr.name}</a>` : '<span class="nx"></span>'}`;
+}
+
+export function renderScreen(el, s, k, ctx) {
+  const st = STAGES[s - 1], x = st.screens[k - 1];
+  el.dataset.family = x.family || st.family || '';
+  if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return; }
+  const more = x.more ? x.more(ctx) : '';
+  el.innerHTML = `<header class="sh"><div class="chip"><b>${s}</b><span>${st.name}</span></div>
+      <div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>
+    <div class="lead">${x.lead(ctx)}</div>
+    ${more ? `<details class="more"><summary>הפירוט</summary><div>${more}</div></details>` : ''}
+    <p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>`;
+}

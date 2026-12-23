@@ -4,20 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>קריניצי 43–47: מחולל מסה</title>
+<title>קריניצי 43–47: בדיקת היתכנות</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="#/"><b>קריניצי 43–47</b><span>מחולל מסה</span></a>
-  <nav id="tabs">
-    <a href="#/open">פתיחה</a>
-    <a href="#/gen">מחולל</a>
-    <a href="#/site">קיים ותכנון</a>
-    <a href="#/gates">שערים</a>
-    <a href="#/answer">תשובה</a>
-  </nav>
-  <div class="legend" id="legend"></div>
+  <a class="brand" href="#/"><b>קריניצי 43–47</b><span>בדיקת היתכנות</span></a>
+  <nav id="tabs" aria-label="שלבי המסלול"></nav>
   <span class="cloud" id="cloud"></span>
   <ai-menu></ai-menu>
 </header>
@@ -55,11 +48,11 @@
     <div class="strip" id="strip"></div>
   </section>
 
-  <section id="open" class="page text" hidden></section>
-  <section id="site" class="page text" hidden></section>
+  <section id="screen" class="page scr" hidden></section>
   <section id="gates" class="page text" hidden></section>
   <section id="answer" class="page text" hidden></section>
 </main>
+<nav class="jfoot" id="jfoot" aria-label="ניווט בין מסכים"></nav>
 <div class="toast" id="toast" hidden></div>
 <script src="https://appofapp-gh.vercel.app/cover.js" defer></script>
 <script type="module" src="app.js"></script>

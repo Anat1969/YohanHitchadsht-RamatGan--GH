@@ -330,3 +330,14 @@ body[data-page="cover"] .jfoot { background: var(--bxd); box-shadow: none; } bod
 .strip.dense .cn b { white-space: nowrap; } .strip.dense .card em { position: static; grid-area: n; justify-self: end; }
 #cover app-cover { --ink: #fff; color: #fff; } #coverart { background: #fff; }
 .strip.dense .cn small { display: none; }
+
+/* ----- מסך המפה התלת־ממדית ----- */
+.mapscr { overflow: hidden; gap: 10px; }
+.mtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; flex: none; font-size: 13px; }
+.seg { display: inline-flex; box-shadow: var(--sh); } .seg button { font: inherit; border: 0; padding: 7px 14px; background: #fff; cursor: pointer; } .seg button.on { background: var(--bx); color: #fff; font-weight: 700; }
+.mtools select { font: inherit; border: 0; padding: 7px 10px; background: #fff; box-shadow: var(--sh); } .mtools select:disabled { opacity: .45; }
+.mleg { display: flex; align-items: center; gap: 4px; color: var(--mid); font-size: 12px; } .mleg i { width: 11px; height: 11px; margin-inline-start: 10px; } .mleg i.ln { height: 0; width: 18px; border-top: 3px dashed #1f5fa8; }
+.glink { color: var(--bx); font-weight: 700; } .glink:first-of-type { margin-inline-start: auto; }
+.mapbox { flex: 1; min-height: 260px; position: relative; background: #e9e6e2; box-shadow: var(--sh); direction: ltr; } .mwait { padding: 16px; direction: rtl; }
+.mapscr .srcl { margin-top: 0; max-width: none; }
+@media (max-width: 1180px) { .mleg { display: none; } .mapbox { min-height: 340px; } }

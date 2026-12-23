@@ -386,7 +386,7 @@ $('gates').addEventListener('click', (e) => {
 
 // ---------- ניווט: שמונה שלבים, מסך אחד לכל שאלה ----------
 const legendHtml = () => Object.entries(LEVELS).map(([k, v]) => `<span><i class="lv ${k}"></i>${v.name}</span>`).join('');
-const ctx = { get state() { return state; }, mini };
+const ctx = { get state() { return state; }, mini, layout, dims: { FRONT, DEPTH, BDEPTH } };
 let pos = [1, 1];
 function parse() {
   const h = location.hash.replace(/^#\/?/, ''), m = h.match(/^(\d)\/(\d)$/);
@@ -402,6 +402,7 @@ function route() {
   if (id === 'gen') renderOut();
   if (id === 'answer') renderAnswer($('answer'), state);
   if (id === 'screen') renderScreen($('screen'), s, k, ctx);
+  if (id === 'map3d') import('./map3d.js').then((m) => m.renderMap($('map3d'), ctx));
   document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
   scrollTo(0, 0); $('screen').scrollTop = 0;
 }

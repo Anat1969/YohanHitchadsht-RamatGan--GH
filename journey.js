@@ -93,6 +93,7 @@ export const STAGES = [
       more: () => { const s = K.existing.site; return tb(['נתון', 'ערך', 'הערה'], [['שטח רשום', fv(s.registeredArea), ''], ['רצועת דרך', fv(s.roadStrip), s.roadStrip.note], ['נטו משוער', fv(s.netArea), s.netArea.note],
         ['במערכת העירונית', fv(s.gisArea), s.gisArea.note], ['חזית לרחוב, מטר', fv(s.frontage), s.frontage.note], ['עומק, מטר', fv(s.depth), s.depth.note], ['חלקה 404', mk(s.parcel404.level), s.parcel404.value + '. ' + s.parcel404.note]]); },
       src: 'התיק המאוחד (D02), עמ׳ 2 ו־3. הקו הכחול ראשוני ואינו מדידה.', level: 'הערכה' },
+    { name: 'מפה תלת־ממדית', host: 'map3d' },
     { name: 'שלושת הבניינים', q: 'מה עומד היום, בניין אחר בניין?', title: () => 'שלושה בניינים, <b>47 דירות</b> לצורך חישוב בלבד',
       lead: () => `<div class="cards3">${K.existing.buildings.map((b) => `<div class="bc"><h3>${b.address}</h3><span>חלקה ${b.parcel}</span>
         <b>${fv(b.units)}</b><span>יחידות</span><b>${fv(b.unitArea)}</b><span>מ"ר דירות</span><p>${b.floors.value || 'גובה לא ידוע'}</p></div>`).join('')}</div>`,

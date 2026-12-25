@@ -2,11 +2,12 @@
 // ספריית המפה נטענת רק כשנכנסים למסך הזה.
 import { compute } from './model.js';
 import { PRESETS } from './data.js';
+import { COL } from './colors.js';
 
 const LIB = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const AERIAL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const C = { exist: '#8a8582', res: '#6b1d2a', com: '#c98a2b', ctx: '#dcd8d4', site: '#1f5fa8', nb: '#2f4858' };
+const C = { exist: COL.exist, res: COL.site, com: COL.com, ctx: COL.ctx, site: COL.site };
 const esc = (t) => String(t).replace(/</g, '&lt;');
 
 let geo = null, nbs = null, map = null, lib = null, ui = { mode: 'exist', alt: 'now', base: 'map', nb: true }, ctxRef = null, ready = false;
@@ -44,11 +45,12 @@ function alternatives() {
 }
 const current = () => alternatives().find((a) => a.id === ui.alt) || alternatives()[0];
 
-function massFeatures() {
-  if (ui.mode === 'exist') {
+function massFeatures(params) {
+  if (params === undefined) params = ui.mode === 'exist' ? null : current().params;
+  if (!params) {
     return geo.existing.map((b) => feat([b.ring], { h: b.floors * geo.floorHeightAssumed, base: 0, color: C.exist }));
   }
-  const p = current().params, { FRONT, DEPTH, BDEPTH } = ctxRef.dims, out = [];
+  const p = params, { FRONT, DEPTH, BDEPTH } = ctxRef.dims, out = [];
   const d0 = (DEPTH - BDEPTH) / 2, d1 = d0 + BDEPTH;
   ctxRef.layout(p).items.forEach((b) => {
     const top = p.groundHeight + (b.floors - 1) * p.floorHeight;
@@ -82,7 +84,7 @@ function paint(el) {
 
 function build(el) {
   const g = window.maplibregl;
-  g.setRTLTextPlugin(new URL('vendor/mapbox-gl-rtl-text.js', location.href).href, true); // לכיתוב עברי תקין, מוגש מהאתר עצמו
+  rtl();
   map = new g.Map({ container: el.querySelector('.mapbox'), style: STYLE, center: geo.center, zoom: 16.7, pitch: 62, bearing: -70, maxPitch: 80, attributionControl: { compact: true } });
   map.addControl(new g.NavigationControl({ visualizePitch: true }), 'top-left');
   map.on('load', () => {
@@ -98,10 +100,60 @@ function build(el) {
     map.addLayer({ id: 'site', type: 'line', source: 'site', paint: { 'line-color': C.site, 'line-width': 3, 'line-dasharray': [2, 1.5] } });
     map.addSource('mass', { type: 'geojson', data: fc([]) });
     map.addLayer({ id: 'mass', type: 'fill-extrusion', source: 'mass', paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.95 } });
-    map.addSource('nb', { type: 'geojson', data: fc(nbs.plans.map((p) => feat(nbBox(p), { h: p.height.value }))) });
-    map.addLayer({ id: 'nb', type: 'fill-extrusion', source: 'nb', layout: { visibility: ui.nb ? 'visible' : 'none' }, paint: { 'fill-extrusion-color': C.nb, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.8 } });
-    nbs.plans.forEach((p) => { const d = document.createElement('div'); d.className = 'nbtag'; d.textContent = `${p.id} · ${p.floors.value} קומות`; p._m = new g.Marker({ element: d, anchor: 'bottom' }).setLngLat(p.center); if (ui.nb) p._m.addTo(map); });
+    map.addSource('nb', { type: 'geojson', data: fc(nbs.plans.map((p) => feat(nbBox(p), { h: p.height.value, color: COL[p.id] }))) });
+    map.addLayer({ id: 'nb', type: 'fill-extrusion', source: 'nb', layout: { visibility: ui.nb ? 'visible' : 'none' }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.85 } });
+    nbs.plans.forEach((p) => { const d = document.createElement('div'); d.className = 'nbtag'; d.style.background = COL[p.id]; d.textContent = `${p.id} · ${p.floors.value} קומות`; p._m = new g.Marker({ element: d, anchor: 'bottom' }).setLngLat(p.center); if (ui.nb) p._m.addTo(map); });
     ready = true; paint(el);
+  });
+}
+
+let dataP = null, rtlDone = false;
+function loadData() {
+  dataP = dataP || Promise.all([fetch('knowledge/model/geo.json').then((r) => r.json()), fetch('knowledge/model/neighbors.json').then((r) => r.json()), loadLib()]).then(([a, b]) => { geo = a; nbs = b; });
+  return dataP;
+}
+function rtl() { // לכיתוב עברי תקין, מוגש מהאתר עצמו. מותר לקרוא פעם אחת בלבד
+  if (rtlDone) return; rtlDone = true;
+  window.maplibregl.setRTLTextPlugin(new URL('vendor/mapbox-gl-rtl-text.js', location.href).href, true);
+}
+
+// ---------- התלת־ממד הקטן שליד הנתונים: מפה אחת, שעוברת בין המסכים ומתמקדת בפרויקט שמוצג ----------
+let mini = null, miniBox = null, miniReady = false, miniOpt = null, miniMarks = [];
+function applyMini() {
+  const o = miniOpt, g = window.maplibregl;
+  mini.getSource('mass').setData(fc(massFeatures(o.params || null)));
+  mini.setFilter('nb', typeof o.focus === 'number' ? ['==', ['get', 'id'], nbs.plans[o.focus].id] : o.focus === 'site' ? ['==', ['get', 'id'], ''] : null); // בדף של פרויקט מוצג רק הוא, לצד המתחם
+  miniMarks.forEach((x) => x.remove()); miniMarks = [];
+  const tag = (text, ll, color) => { const d = document.createElement('div'); d.className = 'nbtag'; d.style.background = color; d.textContent = text; miniMarks.push(new g.Marker({ element: d, anchor: 'bottom' }).setLngLat(ll).addTo(mini)); };
+  nbs.plans.forEach((p, i) => { if (o.focus === 'all' || o.focus === i) tag(`${p.id} · ${p.floors.value} קומות`, p.center, COL[p.id]); });
+  tag('המתחם', geo.center, o.params ? COL.site : '#555');
+  const cam = o.focus === 'site' ? { center: geo.center, zoom: 17.2 } : o.focus === 'all' ? { center: [34.8183, 32.0813], zoom: 16.1 }
+    : { center: [(nbs.plans[o.focus].center[0] + geo.center[0]) / 2, (nbs.plans[o.focus].center[1] + geo.center[1]) / 2], zoom: [17.3, 17, 16.3][o.focus] };
+  if (miniBox.clientWidth < 500) cam.zoom -= 0.9; // במסך צר מתרחקים, כדי שהפרויקט והמתחם ייכנסו יחד
+  mini.jumpTo({ ...cam, pitch: 60, bearing: -70 });
+}
+export async function mountMini(holder, ctx, opt) {
+  ctxRef = ctx; miniOpt = opt;
+  if (!miniBox) { miniBox = document.createElement('div'); miniBox.className = 'minimap'; }
+  holder.replaceChildren(miniBox);
+  try { await loadData(); } catch (e) { holder.innerHTML = '<p class="mid">התלת־ממד לא נטען.</p>'; return; }
+  if (mini) { mini.resize(); if (miniReady) applyMini(); return; }
+  const g = window.maplibregl; rtl();
+  mini = new g.Map({ container: miniBox, style: STYLE, center: geo.center, zoom: 16.5, pitch: 60, bearing: -70, maxPitch: 80, attributionControl: { compact: true } });
+  mini.addControl(new g.NavigationControl({ visualizePitch: true }), 'top-left');
+  mini.on('load', () => {
+    mini.getStyle().layers.filter((l) => /building/.test(l.id)).forEach((l) => mini.setLayoutProperty(l.id, 'visibility', 'none'));
+    const fh = geo.floorHeightAssumed, ex = { 'fill-extrusion-height': ['get', 'h'] };
+    mini.addSource('ctx', { type: 'geojson', data: fc(geo.context.map((b) => feat([b.ring], { h: (b.levels || geo.contextFloorsAssumed) * fh }))) });
+    mini.addLayer({ id: 'ctx', type: 'fill-extrusion', source: 'ctx', paint: { ...ex, 'fill-extrusion-color': C.ctx, 'fill-extrusion-opacity': 0.75 } });
+    const { FRONT, DEPTH } = ctxRef.dims;
+    mini.addSource('site', { type: 'geojson', data: feat(rect(0, FRONT, 0, DEPTH), {}) });
+    mini.addLayer({ id: 'site', type: 'line', source: 'site', paint: { 'line-color': C.site, 'line-width': 3, 'line-dasharray': [2, 1.5] } });
+    mini.addSource('mass', { type: 'geojson', data: fc([]) });
+    mini.addLayer({ id: 'mass', type: 'fill-extrusion', source: 'mass', paint: { ...ex, 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.95 } });
+    mini.addSource('nb', { type: 'geojson', data: fc(nbs.plans.map((p) => feat(nbBox(p), { h: p.height.value, color: COL[p.id], id: p.id }))) });
+    mini.addLayer({ id: 'nb', type: 'fill-extrusion', source: 'nb', paint: { ...ex, 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-opacity': 0.85 } });
+    miniReady = true; mini.resize(); applyMini();
   });
 }
 
@@ -115,7 +167,7 @@ export async function renderMap(el, ctx) {
         <select aria-label="איזו חלופה להציג"></select>
         <span class="seg"><button data-base="map">מפה</button><button data-base="air">תצלום אוויר</button></span>
         <span class="seg"><button data-nb="1">פרויקטים סמוכים</button></span>
-        <span class="mleg"><i style="background:${C.exist}"></i>קיים<i style="background:${C.res}"></i>מגורים<i style="background:${C.com}"></i>קומת קרקע<i style="background:${C.nb}"></i>שכנים מתוכננים<i style="background:${C.ctx}"></i>סביבה<i class="ln"></i>קו כחול ראשוני</span>
+        <span class="mleg"><i style="background:${C.exist}"></i>קיים<i style="background:${C.res}"></i>מגורים<i style="background:${C.com}"></i>קומת קרקע${Object.keys(COL).filter((k) => k.startsWith('רג')).map((k) => `<i style="background:${COL[k]}"></i>${k}`).join('')}<i style="background:${C.ctx}"></i>סביבה<i class="ln"></i>קו כחול ראשוני</span>
         <a class="glink" target="_blank" rel="noopener" href="https://earth.google.com/web/@32.0825,34.8189,60a,450d,35y,-70h,62t,0r">פתיחה ב־Google Earth</a>
         <a class="glink" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=32.0825,34.8189">פתיחה בגוגל מפות</a></div>
       <div class="mapbox"><p class="mid mwait">טוען את המפה.</p></div>
@@ -129,7 +181,7 @@ export async function renderMap(el, ctx) {
     });
     el.querySelector('select').addEventListener('change', (e) => { ui.alt = e.target.value; paint(el); });
     try {
-      [geo, nbs] = await Promise.all([fetch('knowledge/model/geo.json').then((r) => r.json()), fetch('knowledge/model/neighbors.json').then((r) => r.json()), loadLib()]);
+      await loadData();
       el.querySelector('.mwait').remove(); build(el);
     } catch (err) {
       el.querySelector('.mwait').outerHTML = '<p class="bad mwait">המפה לא נטענה. אפשר לפתוח את המיקום בגוגל, בקישורים שלמעלה.</p>';

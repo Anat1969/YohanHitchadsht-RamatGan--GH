@@ -290,56 +290,54 @@ export function renderStages(el, s) {
 export function renderFoot(el, s, k, legend) {
   const st = STAGES[s - 1], pv = neighbor(s, k, -1), nx = neighbor(s, k, 1);
   el.innerHTML = `${pv ? `<a class="pv" href="#/${pv.s}/${pv.k}">הקודם</a>` : '<span class="pv"></span>'}
-    <span class="dots">${st.screens.map((x, j) => `<a href="#/${s}/${j + 1}" class="${j + 1 === k ? 'on' : ''}" title="${s}.${j + 1} ${x.name}"></a>`).join('')}<em>${s}.${k} ${st.screens[k - 1].name}</em></span>
     <span class="lg">${legend}</span>
     ${nx ? `<a class="nx" href="#/${nx.s}/${nx.k}">${nx.s !== s ? `הבא, שלב ${nx.s}: ${nx.stage.name}` : 'הבא: ' + nx.scr.name}</a>` : '<span class="nx"></span>'}`;
 }
 
-// ---------- שלוש רמות לכל מידע: תמצית, סיכום, פירוט ----------
+// ---------- שלוש רמות לכל מידע, באותו דף ובגלילה: תמצית, סיכום, פירוט ----------
 const DEPTHS = ['', 'תמצית', 'סיכום', 'פירוט'];
-let depth = (typeof localStorage !== 'undefined' && Number(localStorage.getItem('kr-depth'))) || 1;
-export function setDepth(d) { depth = Math.min(3, Math.max(1, Number(d) || 1)); if (typeof localStorage !== 'undefined') localStorage.setItem('kr-depth', depth); }
-const navRow = (crumb, d, max) => `<div class="navrow"><nav class="crumb" aria-label="איפה אני">${crumb}</nav>
-  <nav class="lvl" aria-label="רמת הפירוט">${[1, 2, 3].map((n) => `<button data-depth="${n}" class="${n === d ? 'on' : ''}" ${n > max ? 'disabled' : ''}>${DEPTHS[n]}</button>`).join('')}</nav></div>`;
-const upDown = (d, max) => `<p class="updown">${d > 1 ? `<button data-depth="${d - 1}">עלה ל${DEPTHS[d - 1]}</button>` : ''}${d < max ? `<button class="dn" data-depth="${d + 1}">רד ל${DEPTHS[d + 1]}</button>` : ''}</p>`;
+const sec = (n, html) => (html ? `<section class="lvs" data-lv="${n}"><h2 class="lvh"><i>${n}</i>${DEPTHS[n]}</h2>${html}</section>` : '');
 const withMini = (mini, body) => (mini ? `<div class="withmini"><div class="mcol">${body}</div><div class="mini3d"></div></div>` : body);
+
+// השורה השנייה במסגרת הניווט: המסכים של השלב, ובקצה שלושת כפתורי הרמה. הם מגלגלים בתוך הדף.
+export function renderSub(el, items, levels) {
+  el.innerHTML = `<div class="subi">${items.map((x) => `<a href="${x.href}" class="${x.on ? 'on' : ''}" ${x.color ? `style="--pc:${x.color}"` : ''}>${x.n ? `<i>${x.n}</i>` : ''}${x.label}</a>`).join('')}</div>
+    ${levels.length ? `<div class="lvl" aria-label="רמת הפירוט">${levels.map((n, i) => `<button data-lv="${n}" class="${i === 0 ? 'on' : ''}">${DEPTHS[n]}</button>`).join('')}</div>` : ''}`;
+}
+export const stageItems = (s, k) => STAGES[s - 1].screens.map((x, i) => ({ href: `#/${s}/${i + 1}`, n: `${s}.${i + 1}`, label: x.name, on: i + 1 === k }));
+export const neighborItems = (tab) => (K ? [{ href: '#/nb', label: 'כל השלושה', on: tab === 0 }, ...K.neighbors.plans.map((p, i) => ({ href: `#/nb/${i + 1}`, label: p.id, on: tab === i + 1, color: COL[p.id] }))] : []);
 
 // מסך שלב: רשימת המסכים שבו, כל אחד בתמצית שלו. זו הרמה שמעל המסך.
 export function renderStage(el, s, ctx) {
-  const st = STAGES[s - 1]; el.className = 'page scr d2'; el.dataset.family = '';
-  el.innerHTML = `<header class="sh"><div class="chip"><b>${s}</b><span>שלב</span></div><div><h1>שלב ${s}: <b>${st.name}</b></h1><p class="q">${st.screens.length} מסכים. בוחרים מסך, ויורדים בו מתמצית לסיכום ולפירוט.</p></div></header>
-    <div class="navrow"><nav class="crumb"><a href="#/1/1">פתיחה</a> / <b>שלב ${s}: ${st.name}</b></nav></div>
+  const st = STAGES[s - 1]; el.className = 'page scr'; el.dataset.family = '';
+  el.innerHTML = `<header class="sh"><div class="chip"><b>${s}</b><span>שלב</span></div><div><h1>שלב ${s}: <b>${st.name}</b></h1><p class="q">${st.screens.length} מסכים. לכל מסך תמצית, סיכום ופירוט, באותו דף.</p></div></header>
     <div class="stg">${st.screens.map((x, i) => `<a href="#/${s}/${i + 1}"><i>${s}.${i + 1}</i><b>${x.name}</b><span>${K && x.title ? x.title(ctx) : ''}</span></a>`).join('')}</div>`;
 }
 
 export function renderScreen(el, s, k, ctx) {
   const st = STAGES[s - 1], x = st.screens[k - 1];
-  el.dataset.family = x.family || st.family || '';
+  el.dataset.family = x.family || st.family || ''; el.className = 'page scr';
   if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return null; }
-  const more = x.more ? x.more(ctx) : '', max = more ? 3 : 2, d = Math.min(depth, max), mini = x.mini ? x.mini(ctx) : null;
-  const body = (d >= 2 ? `<div class="lead">${x.lead(ctx)}</div>` : '') + (d >= 3 ? `<div class="more"><h2>הפירוט</h2><div>${more}</div></div>` : '') + upDown(d, max);
-  el.className = `page scr d${d}`;
-  el.innerHTML = `<header class="sh"><div class="chip"><b>${s}</b><span>${st.name}</span></div>
-      <div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>
-    ${navRow(`<a href="#/1/1">פתיחה</a> / <a href="#/${s}">שלב ${s}: ${st.name}</a> / <b>${s}.${k} ${x.name}</b>`, d, max)}
-    ${withMini(mini, body)}
-    ${d >= 2 ? `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>` : ''}`;
+  const more = x.more ? x.more(ctx) : '', mini = x.mini ? x.mini(ctx) : null;
+  el.innerHTML = withMini(mini, sec(1, `<header class="sh"><div class="chip"><b>${s}.${k}</b><span>${st.name}</span></div><div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>`)
+    + sec(2, `<div class="lead">${x.lead(ctx)}</div>`) + sec(3, more ? `<div class="more">${more}</div>` : ''))
+    + `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>`;
   return mini;
 }
 
 // ---------- דף הפרויקטים הסמוכים: נגיש מהסרגל העליון, מחוץ לרצף המסלול ----------
-export function renderNeighbors(el, tab, back) {
+export function renderNeighbors(el, tab) {
+  el.className = 'page scr';
   if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return null; }
-  const N = K.neighbors, P = N.plans, dn = (p) => p.areaGross.value / 1000, upd = (p) => p.units.value / dn(p), i = Math.min(Math.max(tab, 0), P.length), d = depth;
-  const tabs = `<nav class="ntabs"><a href="#/nb" class="${i === 0 ? 'on' : ''}">כל השלושה</a>${P.map((p, n) => `<a href="#/nb/${n + 1}" style="--pc:${COL[p.id]}" class="${i === n + 1 ? 'on' : ''}">${p.id}<small>${p.name}</small></a>`).join('')}</nav>`;
+  const N = K.neighbors, P = N.plans, dn = (p) => p.areaGross.value / 1000, upd = (p) => p.units.value / dn(p), i = Math.min(Math.max(tab, 0), P.length);
   const three = (p) => `<div class="nbn"><div><b>${p.floors.value}</b><i>קומות</i></div><div><b>${n0(p.units.value)}</b><i>יחידות</i></div><div><b>${Math.round(p.publicLandPct.value)}%</b><i>קרקע לציבור</i></div></div>`;
-  let title, body, src, crumb = `<a href="${back}">המסלול</a> / `;
+  const head = (t) => `<header class="sh"><div class="chip"><b>${P.length}</b><span>שכנים</span></div><div><h1>${t}</h1><p class="q">דוגמאות מהשכונה: מה קודם בסמוך, ומה אפשר ללמוד ממנו.</p></div></header>`;
+  let l1, l2, l3, src;
   if (i === 0) {
-    title = 'שלושה פרויקטים באותו גוש: <b>מה קיבלו, ומה נתנו בתמורה</b>'; crumb += '<b>פרויקטים סמוכים</b>';
     const row = (name, f) => `<tr><th>${name}</th>${P.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
-    body = `<div class="nbl">${P.map((p, n) => `<a class="nb" href="#/nb/${n + 1}" style="--pc:${COL[p.id]}"><h3>${p.id}</h3><span>${p.name}. ${p.where}.</span>${three(p)}
-        ${d >= 2 ? `<p>${p.lesson}</p><p class="small">${mk(p.status.level)}${p.status.value}. ${p.authority}.</p>` : ''}</a>`).join('')}</div>`;
-    if (d >= 3) body += `<div class="more"><h2>הפירוט: השוואה מלאה</h2><table class="tb nmat"><thead><tr><th></th>${P.map((p) => `<th style="color:${COL[p.id]}">${p.id}</th>`).join('')}</tr></thead><tbody>
+    l1 = head('שלושה פרויקטים באותו גוש: <b>מה קיבלו, ומה נתנו בתמורה</b>') + `<div class="nbl">${P.map((p, n) => `<a class="nb" href="#/nb/${n + 1}" style="--pc:${COL[p.id]}"><h3>${p.id}</h3><span>${p.name}. ${p.where}.</span>${three(p)}</a>`).join('')}</div>`;
+    l2 = `<div class="nbl">${P.map((p) => `<div class="nb flat" style="--pc:${COL[p.id]}"><h3>${p.id}</h3><p>${p.lesson}</p><p class="small">${mk(p.status.level)}${p.status.value}. ${p.authority}.</p></div>`).join('')}</div>`;
+    l3 = `<table class="tb nmat"><thead><tr><th></th>${P.map((p) => `<th style="color:${COL[p.id]}">${p.id}</th>`).join('')}</tr></thead><tbody>
       <tr class="grp"><th colspan="4">מה קיבלו</th></tr>
       ${row('גובה', (p) => `<b>${p.floors.value} קומות</b>, ${p.height.value} מטר`)}${row('יחידות', (p) => `<b>${n0(p.units.value)}</b>, במקום ${p.existingUnits.value}. מכפיל ${(p.units.value / p.existingUnits.value).toFixed(2)}`)}
       ${row('צפיפות', (p) => `${upd(p).toFixed(1)} יחידות לדונם ברוטו`)}${row('שטח מעל הקרקע', (p) => `${n0(p.areaAbove.value)} מ"ר, ${n0(p.areaAbove.value / dn(p))} לדונם`)}
@@ -347,25 +345,22 @@ export function renderNeighbors(el, tab, back) {
       ${row('קרקע לציבור', (p) => `<b>${Math.round(p.publicLandPct.value)}%</b>. ${p.publicLandPct.note}`)}${row('שטח ציבורי בנוי', (p) => (p.publicFloor ? n0(p.publicFloor) + ' מ"ר' : 'אין'))}${row('דיור בהישג יד', (p) => p.affordable)}
       <tr class="grp"><th colspan="4">שימושים ותנאים</th></tr>
       ${row('מסחר', (p) => n0(p.commerce) + ' מ"ר')}${row('תעסוקה', () => 'אין')}${row('תכסית וחניה', (p) => `${p.coverage}. ${p.parking}`)}${row('תמהיל', (p) => p.smallUnits)}
-      </tbody></table></div>`;
+      </tbody></table>`;
     src = 'תקנוני שלוש התכניות, חוות דעת מהנדסת העיר וחוות הדעת השמאית, שנקראו בדרייב ב־23.12.2026. נספחי הבינוי והתשריטים לא נקראו.';
   } else {
     const p = P[i - 1], s = N.site, sd = s.areaGross / 1000;
-    title = `${p.id}: <b>${p.floors.value} קומות ו־${n0(p.units.value)} יחידות</b>, תמורת ${Math.round(p.publicLandPct.value)}% מהקרקע לציבור`;
-    crumb += `<a href="#/nb">פרויקטים סמוכים</a> / <b>${p.id}</b>`;
-    body = `<div class="nb flat" style="--pc:${COL[p.id]}"><span>${p.name}. ${p.where}.</span>${three(p)}<p>${p.lesson}</p></div>`;
-    if (d >= 2) body += `<div class="lead"><h3>מה קיבלו</h3>${list([`${n0(p.units.value)} יחידות במקום ${p.existingUnits.value}.`, `${p.floors.value} קומות, ${p.height.value} מטר.`, `${upd(p).toFixed(1)} יחידות לדונם ברוטו.`])}
+    l1 = head(`${p.id}: <b>${p.floors.value} קומות ו־${n0(p.units.value)} יחידות</b>, תמורת ${Math.round(p.publicLandPct.value)}% מהקרקע לציבור`)
+      + `<div class="nb flat" style="--pc:${COL[p.id]}"><span>${p.name}. ${p.where}.</span>${three(p)}<p>${p.lesson}</p></div>`;
+    l2 = `<div class="lead"><h3>מה קיבלו</h3>${list([`${n0(p.units.value)} יחידות במקום ${p.existingUnits.value}.`, `${p.floors.value} קומות, ${p.height.value} מטר.`, `${upd(p).toFixed(1)} יחידות לדונם ברוטו.`])}
         <h3>מה נתנו</h3>${list([`${Math.round(p.publicLandPct.value)}% מהקרקע לציבור.`, `דיור בהישג יד: ${p.affordable}.`, `מסחר: ${n0(p.commerce)} מ"ר. תעסוקה: אין.`])}
         <h3>מה זה אומר למתחם</h3>${list([`באותה צפיפות: כ־<b>${n0(upd(p) * sd)}</b> יחידות.`, `באותו מכפיל: כ־<b>${n0((p.units.value / p.existingUnits.value) * s.existingUnits)}</b> יחידות.`, `באותה הקצאה לציבור: כ־<b>${n0((p.publicLandPct.value / 100) * s.areaGross)}</b> מ"ר מהמתחם.`])}
         <p class="small">חישובים להמחשה, לא זכויות.</p></div>`;
-    if (d >= 3) body += `<div class="more"><h2>הפירוט</h2>${tb(null, [['תכנית', `${p.number}. ${p.authority}.`], ['מעמד', mk(p.status.level) + p.status.value], ['שטח התכנית', `${n0(p.areaGross.value)} מ"ר${p.areaGross.note ? '<small>' + p.areaGross.note + '</small>' : ''}`],
+    l3 = tb(null, [['תכנית', `${p.number}. ${p.authority}.`], ['מעמד', mk(p.status.level) + p.status.value], ['שטח התכנית', `${n0(p.areaGross.value)} מ"ר${p.areaGross.note ? '<small>' + p.areaGross.note + '</small>' : ''}`],
         ['יחידות', `${p.units.note}.`], ['קומות', `${p.floors.note}.`], ['שטח מעל הקרקע', `${n0(p.areaAbove.value)} מ"ר<small>${p.areaAbove.note}</small>`], ['קרקע לציבור', `${p.publicLandPct.note}.`],
-        ['תכסית וחניה', `${p.coverage}. ${p.parking}.`], ['תמהיל', p.smallUnits], ['מטלות ותנאים', p.extras.join('. ') + '.']])}
-        ${p.economics ? `<p class="mark"><b>כלכלה:</b> רווח ${p.economics.profit}% מול רף של ${p.economics.threshold}%. מחיר מכירה ${n0(p.economics.price)} שקלים למ"ר כולל מע"מ, עלות בנייה ${n0(p.economics.buildCost)}, היטל השבחה ${p.economics.levyM} מיליון. תמורה לדיירים: ${p.economics.returnAdd}. ${p.economics.note}</p>` : ''}</div>`;
+        ['תכסית וחניה', `${p.coverage}. ${p.parking}.`], ['תמהיל', p.smallUnits], ['מטלות ותנאים', p.extras.join('. ') + '.']])
+      + (p.economics ? `<p class="mark"><b>כלכלה:</b> רווח ${p.economics.profit}% מול רף של ${p.economics.threshold}%. מחיר מכירה ${n0(p.economics.price)} שקלים למ"ר כולל מע"מ, עלות בנייה ${n0(p.economics.buildCost)}, היטל השבחה ${p.economics.levyM} מיליון. תמורה לדיירים: ${p.economics.returnAdd}. ${p.economics.note}</p>` : '');
     src = `תקנון ${p.id} ומסמכיו הנלווים. נספח הבינוי והתשריטים לא נקראו. התלת־ממד הוא תיבה סכמטית במיקום משוער, בגובה שבתקנון.`;
   }
-  el.className = `page scr d${d}`;
-  el.innerHTML = `<header class="sh"><div class="chip"><b>${P.length}</b><span>שכנים</span></div><div><h1>${title}</h1><p class="q">דוגמאות מהשכונה: מה קודם בסמוך, ומה אפשר ללמוד ממנו.</p></div></header>
-    ${navRow(crumb, d, 3)}${tabs}${withMini(true, body + upDown(d, 3))}${d >= 2 ? `<p class="srcl">${mk('עובדה')}<b>עובדה.</b> ${src}</p>` : ''}`;
+  el.innerHTML = withMini(true, sec(1, l1) + sec(2, l2) + sec(3, `<div class="more">${l3}</div>`)) + `<p class="srcl">${mk('עובדה')}<b>עובדה.</b> ${src}</p>`;
   return { focus: i === 0 ? 'all' : i - 1 };
 }

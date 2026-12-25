@@ -1,7 +1,7 @@
 import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
 import { renderAnswer } from './pages.js';
-import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, setDepth } from './journey.js';
+import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, renderSub, stageItems, neighborItems } from './journey.js';
 import { pull, push } from './cloud.js';
 
 const KEY = 'krinitsi-massa-1';
@@ -403,16 +403,35 @@ function routeStage(s) {
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'screen'));
   document.body.dataset.page = 'screen'; document.body.dataset.stage = s; pos = [s, 1];
   renderStages($('tabs'), s); renderStage($('screen'), s, ctx);
-  $('jfoot').innerHTML = `<span class="pv"></span><span class="dots"><em>שלב ${s}: ${STAGES[s - 1].name}</em></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/${s}/1">למסך הראשון</a>`;
+  $('jfoot').innerHTML = `<span class="pv"></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/${s}/1">למסך הראשון</a>`; subnav(stageItems(s, 0));
   document.title = `שלב ${s} ${STAGES[s - 1].name} · קריניצי 43–47`; $('screen').scrollTop = 0;
 }
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-depth]'); if (b && !b.disabled) { setDepth(b.dataset.depth); route(); } });
+// שורת המסכים ושלושת כפתורי הרמה. הכפתורים מגלגלים בתוך הדף, ומסמנים איפה נמצאים בזמן הגלילה
+const shown = () => document.querySelector('.page:not([hidden])');
+function subnav(items) {
+  const lv = [...shown().querySelectorAll('.lvs')].map((x) => Number(x.dataset.lv));
+  renderSub($('subnav'), items, lv); $('subnav').hidden = !items.length;
+  const st = $('tabs').querySelector('a.on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' }); // גם השלב הנוכחי תמיד נראה, גם במסך צר
+  const on = $('subnav').querySelector('.subi a.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+$('subnav').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lv]'); if (!b) return;
+  const pg = shown(), t = pg.querySelector(`.lvs[data-lv="${b.dataset.lv}"]`);
+  pg.scrollTo({ top: b.dataset.lv === '1' ? 0 : pg.scrollTop + t.getBoundingClientRect().top - pg.getBoundingClientRect().top - 12, behavior: 'smooth' });
+});
+function spy() {
+  const pg = shown(), top = pg.getBoundingClientRect().top + pg.clientHeight * 0.35; let cur = '1';
+  pg.querySelectorAll('.lvs').forEach((x) => { if (x.getBoundingClientRect().top <= top) cur = x.dataset.lv; });
+  if (pg.scrollTop + pg.clientHeight >= pg.scrollHeight - 4) cur = [...pg.querySelectorAll('.lvs')].pop()?.dataset.lv || cur;
+  $('subnav').querySelectorAll('[data-lv]').forEach((b) => b.classList.toggle('on', b.dataset.lv === cur));
+}
+['screen', 'nbpage'].forEach((id) => $(id).addEventListener('scroll', spy, { passive: true }));
 function routeNeighbors(tab) {
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'nbpage'));
   document.body.dataset.page = 'nbpage'; document.body.dataset.stage = '';
   renderStages($('tabs'), 0); $('nbbtn').classList.add('on');
-  $('jfoot').innerHTML = `<a class="pv" href="#/${pos[0]}/${pos[1]}">חזרה למסלול</a><span class="dots"><em>פרויקטים סמוכים</em></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/6/4">להמלצה</a>`;
-  mini3d($('nbpage'), renderNeighbors($('nbpage'), tab, `#/${pos[0]}/${pos[1]}`));
+  $('jfoot').innerHTML = `<a class="pv" href="#/${pos[0]}/${pos[1]}">חזרה למסלול</a><span class="lg">${legendHtml()}</span><a class="nx" href="#/6/4">להמלצה</a>`;
+  mini3d($('nbpage'), renderNeighbors($('nbpage'), tab)); subnav(neighborItems(tab));
   document.title = 'פרויקטים סמוכים · קריניצי 43–47'; $('nbpage').scrollTop = 0;
 }
 function route() {
@@ -431,6 +450,7 @@ function route() {
   if (id === 'screen') mini3d($('screen'), renderScreen($('screen'), s, k, ctx));
   if (id === 'cover') mini3d($('cover'), { focus: 'all' });
   if (id === 'map3d') import('./map3d.js').then((m) => m.renderMap($('map3d'), ctx));
+  subnav(stageItems(s, k));
   document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
   scrollTo(0, 0); $('screen').scrollTop = 0;
 }

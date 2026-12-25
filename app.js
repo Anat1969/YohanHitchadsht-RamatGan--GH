@@ -1,7 +1,7 @@
 import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
 import { renderAnswer } from './pages.js';
-import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors } from './journey.js';
+import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, setDepth } from './journey.js';
 import { pull, push } from './cloud.js';
 
 const KEY = 'krinitsi-massa-1';
@@ -394,18 +394,33 @@ function parse() {
   return LEGACY[h] || [1, 1];
 }
 // דף הפרויקטים הסמוכים נפתח מהסרגל העליון, ואינו חלק מרצף המסלול
+// התלת־ממד שליד הנתונים: מפה אחת שעוברת ממסך למסך
+function mini3d(el, opt) {
+  const h = el.querySelector('.mini3d, .coverart'); if (!h || !opt) return;
+  import('./map3d.js').then((m) => m.mountMini(h, ctx, opt));
+}
+function routeStage(s) {
+  document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'screen'));
+  document.body.dataset.page = 'screen'; document.body.dataset.stage = s; pos = [s, 1];
+  renderStages($('tabs'), s); renderStage($('screen'), s, ctx);
+  $('jfoot').innerHTML = `<span class="pv"></span><span class="dots"><em>שלב ${s}: ${STAGES[s - 1].name}</em></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/${s}/1">למסך הראשון</a>`;
+  document.title = `שלב ${s} ${STAGES[s - 1].name} · קריניצי 43–47`; $('screen').scrollTop = 0;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-depth]'); if (b && !b.disabled) { setDepth(b.dataset.depth); route(); } });
 function routeNeighbors(tab) {
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'nbpage'));
   document.body.dataset.page = 'nbpage'; document.body.dataset.stage = '';
   renderStages($('tabs'), 0); $('nbbtn').classList.add('on');
   $('jfoot').innerHTML = `<a class="pv" href="#/${pos[0]}/${pos[1]}">חזרה למסלול</a><span class="dots"><em>פרויקטים סמוכים</em></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/6/4">להמלצה</a>`;
-  renderNeighbors($('nbpage'), tab, `#/${pos[0]}/${pos[1]}`);
+  mini3d($('nbpage'), renderNeighbors($('nbpage'), tab, `#/${pos[0]}/${pos[1]}`));
   document.title = 'פרויקטים סמוכים · קריניצי 43–47'; $('nbpage').scrollTop = 0;
 }
 function route() {
   const nb = location.hash.match(/^#\/nb(?:\/(\d))?$/);
   if (nb) return routeNeighbors(Number(nb[1] || 0));
   $('nbbtn').classList.remove('on');
+  const so = location.hash.match(/^#\/(\d)$/);
+  if (so && STAGES[so[1] - 1]) return routeStage(Number(so[1]));
   pos = parse(); const [s, k] = pos, x = STAGES[s - 1].screens[k - 1], id = x.host || 'screen';
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== id));
   document.body.dataset.page = id; document.body.dataset.stage = s;
@@ -413,7 +428,8 @@ function route() {
   if (id === 'gates') renderGates();
   if (id === 'gen') renderOut();
   if (id === 'answer') renderAnswer($('answer'), state);
-  if (id === 'screen') renderScreen($('screen'), s, k, ctx);
+  if (id === 'screen') mini3d($('screen'), renderScreen($('screen'), s, k, ctx));
+  if (id === 'cover') mini3d($('cover'), { focus: 'all' });
   if (id === 'map3d') import('./map3d.js').then((m) => m.renderMap($('map3d'), ctx));
   document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
   scrollTo(0, 0); $('screen').scrollTop = 0;
@@ -473,21 +489,7 @@ function csv() {
   a.download = 'טבלת שטחים קריניצי.csv'; a.click();
 }
 
-// אמנות הכריכה: ארבע נקודות הייחוס עולות זו אחר זו על אותו מגרש
-function coverArt() {
-  const cols = ['#d9d9d6', '#b5b5b1', '#7d7d79', '#4a121c'];
-  let g = '';
-  PRESETS.forEach((pr, k) => {
-    layout(pr.params).items.forEach((b) => {
-      for (let f = 0; f < b.floors; f++) {
-        g += `<rect x="${b.x}" y="${100 - (f + 1) * 3.3}" width="${b.w}" height="2.9" fill="${cols[k]}" style="animation-delay:${(k * 1.1 + f * 0.035).toFixed(2)}s"/>`;
-      }
-    });
-  });
-  $('coverart').innerHTML = `<svg viewBox="-6 6 104 104" preserveAspectRatio="xMidYMax meet" aria-label="ארבע חלופות המסה">
-    ${g}<rect x="-2" y="100" width="96" height="1.6" fill="#d9c7a8"/><line x1="-6" x2="98" y1="100" y2="100" stroke="#4a121c" stroke-width=".4"/></svg>`;
-}
-coverArt();
+
 
 // מקרא בסרגל
 renderControls();

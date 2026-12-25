@@ -305,3 +305,43 @@ export function renderScreen(el, s, k, ctx) {
     ${more ? `<details class="more"><summary>הפירוט</summary><div>${more}</div></details>` : ''}
     <p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>`;
 }
+
+// ---------- דף הפרויקטים הסמוכים: נגיש מהסרגל העליון, מחוץ לרצף המסלול ----------
+export function renderNeighbors(el, tab, back) {
+  if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return; }
+  const N = K.neighbors, P = N.plans, d = (p) => p.areaGross.value / 1000, upd = (p) => p.units.value / d(p), i = Math.min(Math.max(tab, 0), P.length);
+  const tabs = `<nav class="ntabs"><a href="#/nb" class="${i === 0 ? 'on' : ''}">סקירה</a>${P.map((p, n) => `<a href="#/nb/${n + 1}" class="${i === n + 1 ? 'on' : ''}">${p.id}<small>${p.name}</small></a>`).join('')}
+    <a class="glink" href="#/2/2">על המפה התלת־ממדית</a><a class="glink" href="#/6/4">להמלצה</a><a class="glink" href="${back}">חזרה למסלול</a></nav>`;
+  let title, body, src;
+  if (i === 0) {
+    title = 'שלושה פרויקטים באותו גוש: <b>מה קיבלו, ומה נתנו בתמורה</b>';
+    const row = (name, f) => `<tr><th>${name}</th>${P.map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
+    body = `<table class="tb nmat"><thead><tr><th></th>${P.map((p, n) => `<th><a href="#/nb/${n + 1}">${p.id}</a><small>${p.name}</small></th>`).join('')}</tr></thead><tbody>
+      <tr class="grp"><th colspan="4">זהות</th></tr>
+      ${row('מיקום', (p) => p.where)}${row('מעמד', (p) => mk(p.status.level) + p.status.value)}${row('סמכות', (p) => p.authority)}
+      <tr class="grp"><th colspan="4">מה קיבלו</th></tr>
+      ${row('גובה', (p) => `<b>${p.floors.value} קומות</b>, ${p.height.value} מטר`)}${row('יחידות', (p) => `<b>${n0(p.units.value)}</b>, במקום ${p.existingUnits.value}. מכפיל ${(p.units.value / p.existingUnits.value).toFixed(2)}`)}
+      ${row('צפיפות', (p) => `${upd(p).toFixed(1)} יחידות לדונם ברוטו`)}${row('שטח מעל הקרקע', (p) => `${n0(p.areaAbove.value)} מ"ר, ${n0(p.areaAbove.value / d(p))} לדונם`)}
+      <tr class="grp"><th colspan="4">מה נתנו</th></tr>
+      ${row('קרקע לציבור', (p) => `<b>${Math.round(p.publicLandPct.value)}%</b>. ${p.publicLandPct.note}`)}${row('שטח ציבורי בנוי', (p) => (p.publicFloor ? n0(p.publicFloor) + ' מ"ר' : 'אין'))}${row('דיור בהישג יד', (p) => p.affordable)}
+      <tr class="grp"><th colspan="4">שימושים ותנאים</th></tr>
+      ${row('מסחר', (p) => n0(p.commerce) + ' מ"ר')}${row('תעסוקה', () => 'אין')}${row('תכסית וחניה', (p) => `${p.coverage}. ${p.parking}`)}${row('תמהיל', (p) => p.smallUnits)}
+      </tbody></table>`;
+    src = 'תקנוני שלוש התכניות, חוות דעת מהנדסת העיר וחוות הדעת השמאית, שנקראו בדרייב ב־23.12.2026. נספחי הבינוי והתשריטים לא נקראו.';
+  } else {
+    const p = P[i - 1], s = N.site, sd = s.areaGross / 1000;
+    title = `${p.id}: <b>${p.floors.value} קומות ו־${n0(p.units.value)} יחידות</b>, תמורת ${Math.round(p.publicLandPct.value)}% מהקרקע לציבור`;
+    body = `<p class="q">${p.name}. ${p.where}. תכנית ${p.number}.</p>
+      <div class="bigs">${big(p.floors.value, 'קומות')}${big(p.height.value, 'מטר גובה')}${big(n0(p.units.value), 'יחידות')}${big(upd(p).toFixed(1), 'יחידות לדונם ברוטו')}${big(Math.round(p.publicLandPct.value) + '%', 'קרקע לציבור')}${big(n0(p.commerce), 'מ"ר מסחר')}</div>
+      <div class="pc"><div><h3>מה קיבלו</h3>${list([`${n0(p.units.value)} יחידות במקום ${p.existingUnits.value}. ${p.units.note}.`, `${p.floors.note}.`, `${n0(p.areaAbove.value)} מ"ר מעל הקרקע. ${p.areaAbove.note}.`, `תכסית ${p.coverage}. חניה: ${p.parking}.`])}</div>
+        <div><h3>מה נתנו</h3>${list([`${p.publicLandPct.note}.`, ...p.extras.map((t) => t + '.'), `דיור בהישג יד: ${p.affordable}.`, `תמהיל: ${p.smallUnits}.`])}</div>
+        <div><h3>מה לומדים למתחם</h3><p>${p.lesson}</p>
+          ${list([`באותה צפיפות, על ${sd.toFixed(2)} דונם: כ־<b>${n0(upd(p) * sd)}</b> יחידות.`, `באותו מכפיל, על ${s.existingUnits} דירות: כ־<b>${n0((p.units.value / p.existingUnits.value) * s.existingUnits)}</b> יחידות.`, `באותה הקצאה לציבור: כ־<b>${n0((p.publicLandPct.value / 100) * s.areaGross)}</b> מ"ר מהמתחם.`])}
+          <p class="small">אלה חישובים להמחשה, לא זכויות.</p></div></div>
+      ${p.economics ? `<p class="mark"><b>כלכלה:</b> רווח ${p.economics.profit}% מול רף של ${p.economics.threshold}%. מחיר מכירה ${n0(p.economics.price)} שקלים למ"ר כולל מע"מ, עלות בנייה ${n0(p.economics.buildCost)}, היטל השבחה ${p.economics.levyM} מיליון. תמורה לדיירים: ${p.economics.returnAdd}. ${p.economics.note}</p>` : ''}
+      <p class="small">${mk(p.status.level)}<b>מעמד:</b> ${p.status.value}. ${p.authority}.</p>`;
+    src = `תקנון ${p.id} ומסמכיו הנלווים. נספח הבינוי והתשריטים לא נקראו, ולכן אין כאן שטח קומה, קווי בניין מדויקים או חתכים.`;
+  }
+  el.innerHTML = `<header class="sh"><div class="chip nbchip"><b>${P.length}</b><span>שכנים</span></div><div><h1>${title}</h1><p class="q">דוגמאות מהשכונה: מה קודם בסמוך, ומה אפשר ללמוד ממנו.</p></div></header>
+    ${tabs}<div class="lead">${body}</div><p class="srcl">${mk('עובדה')}<b>עובדה.</b> ${src}</p>`;
+}

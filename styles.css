@@ -416,3 +416,17 @@ body[data-page="cover"] .jfoot { background: #fff; box-shadow: 0 -1px 0 var(--li
 .jfoot { grid-template-columns: 1fr auto 1fr; }
 @media (max-width: 1180px) { .subnav { padding: 0 8px; gap: 8px; } .subi a { padding: 9px 8px; } .subnav .lvl button { padding: 6px 9px; font-size: 12px; } .lvs[data-lv="1"] .sh h1 { font-size: 22px; } .jfoot { grid-template-columns: auto 1fr auto; } }
 .subi a { padding-inline: 9px; } @media (max-width: 1180px) { #tabs a.on span { display: inline; } }
+
+/* ===== המודל תמיד ליד הטקסט, ושורת המסכים ככפתורים ===== */
+.miniw { position: sticky; top: 0; display: grid; gap: 8px; min-width: 0; } .miniw .mini3d { position: static; height: min(56vh, 500px); }
+.minialts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--gm); } .minialts:empty { display: none; }
+.minialts button { border: 0; background: #fff; font: inherit; font-weight: 700; color: var(--ink); padding: 6px 10px; cursor: pointer; box-shadow: var(--sh), inset 0 -3px 0 var(--sitec); }
+.minialts button:hover { background: var(--grey); } .minialts button.on { background: var(--sitec); color: #fff; }
+.subnav { padding-block: 8px; align-items: center; } .subi { flex-wrap: wrap; gap: 6px; overflow: visible; }
+.subi a, .subi a.on { box-shadow: var(--sh), inset 0 0 0 1px var(--line); }
+.subi a { background: #fff; color: var(--bxd); font-weight: 700; padding: 7px 12px; cursor: pointer; transition: background .12s, transform .06s; }
+.subi a:hover { background: var(--sand); color: var(--bxd); } .subi a:active { transform: translateY(1px); box-shadow: inset 0 0 0 1px var(--line); }
+.subi a:focus-visible, .subnav .lvl button:focus-visible, .minialts button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.subi a.on { background: var(--pc, var(--bx)); color: #fff; box-shadow: var(--sh); } .subi a.on i { color: #fff; }
+.subnav .lvl button:hover { background: var(--sand); } .subnav .lvl button.on:hover { background: var(--bxd); } .subnav .lvl button:active { transform: translateY(1px); }
+@media (max-width: 1180px) { .miniw { position: static; order: -1; } .miniw .mini3d { height: 280px; } .subi a { padding: 6px 8px; font-size: 12px; } }

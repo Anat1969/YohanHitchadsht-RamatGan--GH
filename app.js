@@ -1,7 +1,7 @@
 import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
 import { renderAnswer } from './pages.js';
-import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen } from './journey.js';
+import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors } from './journey.js';
 import { pull, push } from './cloud.js';
 
 const KEY = 'krinitsi-massa-1';
@@ -393,7 +393,19 @@ function parse() {
   if (m && STAGES[m[1] - 1] && STAGES[m[1] - 1].screens[m[2] - 1]) return [Number(m[1]), Number(m[2])];
   return LEGACY[h] || [1, 1];
 }
+// דף הפרויקטים הסמוכים נפתח מהסרגל העליון, ואינו חלק מרצף המסלול
+function routeNeighbors(tab) {
+  document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'nbpage'));
+  document.body.dataset.page = 'nbpage'; document.body.dataset.stage = '';
+  renderStages($('tabs'), 0); $('nbbtn').classList.add('on');
+  $('jfoot').innerHTML = `<a class="pv" href="#/${pos[0]}/${pos[1]}">חזרה למסלול</a><span class="dots"><em>פרויקטים סמוכים</em></span><span class="lg">${legendHtml()}</span><a class="nx" href="#/6/4">להמלצה</a>`;
+  renderNeighbors($('nbpage'), tab, `#/${pos[0]}/${pos[1]}`);
+  document.title = 'פרויקטים סמוכים · קריניצי 43–47'; $('nbpage').scrollTop = 0;
+}
 function route() {
+  const nb = location.hash.match(/^#\/nb(?:\/(\d))?$/);
+  if (nb) return routeNeighbors(Number(nb[1] || 0));
+  $('nbbtn').classList.remove('on');
   pos = parse(); const [s, k] = pos, x = STAGES[s - 1].screens[k - 1], id = x.host || 'screen';
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== id));
   document.body.dataset.page = id; document.body.dataset.stage = s;
@@ -406,7 +418,7 @@ function route() {
   document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
   scrollTo(0, 0); $('screen').scrollTop = 0;
 }
-loadKnowledge().then(() => { if (document.body.dataset.page === 'screen') route(); }).catch(() => { $('screen').innerHTML = '<p class="bad">מודל הידע לא נטען. המחולל ותיק התשובה פועלים כרגיל.</p>'; });
+loadKnowledge().then(() => { if (['screen', 'nbpage'].includes(document.body.dataset.page)) route(); }).catch(() => { $('screen').innerHTML = '<p class="bad">מודל הידע לא נטען. המחולל ותיק התשובה פועלים כרגיל.</p>'; });
 $('screen').addEventListener('click', (e) => {
   const st = e.target.closest('[data-start]'), op = e.target.closest('[data-open]');
   if (st) { state.params = clone(PRESETS[st.dataset.start].params); state.presetId = PRESETS[st.dataset.start].id || null; save(); renderControls(); location.hash = '#/5/4'; }

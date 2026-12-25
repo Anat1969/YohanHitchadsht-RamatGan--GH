@@ -395,9 +395,17 @@ function parse() {
 }
 // דף הפרויקטים הסמוכים נפתח מהסרגל העליון, ואינו חלק מרצף המסלול
 // התלת־ממד שליד הנתונים: מפה אחת שעוברת ממסך למסך
+let miniAlt = 'now';
+const altList = () => [{ id: 'now', name: 'המחולל כרגע', params: state.params }, ...state.saved.map((x, i) => ({ id: 's' + i, name: `חלופה ${i + 1}`, params: x.params })), ...PRESETS.map((p, i) => ({ id: 'p' + i, name: 'ייחוס ' + p.name, params: p.params }))];
 function mini3d(el, opt) {
   const h = el.querySelector('.mini3d, .coverart'); if (!h || !opt) return;
-  import('./map3d.js').then((m) => m.mountMini(h, ctx, opt));
+  const box = el.querySelector('.minialts'); let o = opt;
+  if (opt.alts) { // במסכי המצב המוצע בוחרים איזו חלופה המודל מציג
+    const L = altList(), cur = L.find((x) => x.id === miniAlt) || L[0]; o = { ...opt, params: cur.params, label: cur.name };
+    if (box) { box.innerHTML = '<span>המודל מציג</span>' + L.map((x) => `<button data-alt="${x.id}" class="${x.id === cur.id ? 'on' : ''}">${x.name}</button>`).join('');
+      box.onclick = (e) => { const t = e.target.closest('[data-alt]'); if (t) { miniAlt = t.dataset.alt; mini3d(el, opt); } }; }
+  } else if (box) box.innerHTML = `<span>המודל מציג: ${opt.label || (opt.focus === 'site' ? 'המצב הקיים' : opt.focus === 'all' ? 'המתחם ושלושת השכנים' : 'הפרויקט הסמוך והמתחם')}</span>`;
+  import('./map3d.js').then((m) => m.mountMini(h, ctx, o));
 }
 function routeStage(s) {
   document.querySelectorAll('.page').forEach((el) => (el.hidden = el.id !== 'screen'));

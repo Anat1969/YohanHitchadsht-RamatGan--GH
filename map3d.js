@@ -126,7 +126,7 @@ function applyMini() {
   miniMarks.forEach((x) => x.remove()); miniMarks = [];
   const tag = (text, ll, color) => { const d = document.createElement('div'); d.className = 'nbtag'; d.style.background = color; d.textContent = text; miniMarks.push(new g.Marker({ element: d, anchor: 'bottom' }).setLngLat(ll).addTo(mini)); };
   nbs.plans.forEach((p, i) => { if (o.focus === 'all' || o.focus === i) tag(`${p.id} · ${p.floors.value} קומות`, p.center, COL[p.id]); });
-  tag('המתחם', geo.center, o.params ? COL.site : '#555');
+  tag(o.label ? `המתחם · ${o.label}` : 'המתחם', geo.center, o.params ? COL.site : '#555');
   const cam = o.focus === 'site' ? { center: geo.center, zoom: 17.2 } : o.focus === 'all' ? { center: [34.8183, 32.0813], zoom: 16.1 }
     : { center: [(nbs.plans[o.focus].center[0] + geo.center[0]) / 2, (nbs.plans[o.focus].center[1] + geo.center[1]) / 2], zoom: [17.3, 17, 16.3][o.focus] };
   if (miniBox.clientWidth < 500) cam.zoom -= 0.9; // במסך צר מתרחקים, כדי שהפרויקט והמתחם ייכנסו יחד

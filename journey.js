@@ -43,7 +43,7 @@ function verdict(p) {
 
 function altScreen(i) {
   return {
-    name: `חלופה ${i + 1}`, family: 'alt', mini: (c) => (c.state.saved[i] ? { focus: 'site', params: c.state.saved[i].params } : null),
+    name: `חלופה ${i + 1}`, family: 'alt', mini: (c) => (c.state.saved[i] ? { focus: 'site', params: c.state.saved[i].params, label: `חלופה ${i + 1}` } : null),
     q: 'מה החלופה הזו נותנת, מה היא עולה, ומה היא מחייבת?',
     title: (c) => { const s = c.state.saved[i]; if (!s) return `חלופה ${i + 1} <b>עדיין לא נבנתה</b>`; const r = compute(s.params); return `חלופה ${i + 1}: <b>${n0(r.totalUnits)} יחידות</b>, ${r.ratioGross > s.params.farCap + TOL ? 'חורגת לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}`; },
     lead: (c) => {
@@ -183,14 +183,14 @@ export const STAGES = [
         ['תכסית וחניה', `${p.coverage}. ${p.parking}.`], ['תמהיל', `${p.smallUnits}. דיור בהישג יד: ${p.affordable}.`], ['מטלות ותנאים', p.extras.join('. ') + '.']])
         + (p.economics ? `<p class="small"><b>כלכלה:</b> מחיר מכירה ${n0(p.economics.price)} שקלים למ"ר כולל מע"מ, עלות בנייה ${n0(p.economics.buildCost)}, רווח ${p.economics.profit}% מול רף של ${p.economics.threshold}%, היטל השבחה ${p.economics.levyM} מיליון. ${p.economics.note}</p>` : '')).join(''),
       src: 'תקנוני שלוש התכניות, חוות דעת מהנדסת העיר וחוות הדעת השמאית. נספחי הבינוי והתשריטים לא נקראו.', level: 'עובדה' },
-    { name: 'השוואה לשכנים', q: 'איפה המתחם ביחס לשכנים, על אותו סרגל?', title: () => 'על בסיס אחיד, חלופת 202 <b>אינה מתחת לשכנים אלא מעליהם</b>, ובגובה היא רחוקה מהם',
+    { name: 'השוואה לשכנים', mini: () => ({ focus: 'all' }), q: 'איפה המתחם ביחס לשכנים, על אותו סרגל?', title: () => 'על בסיס אחיד, חלופת 202 <b>אינה מתחת לשכנים אלא מעליהם</b>, ובגובה היא רחוקה מהם',
       lead: () => { const rows = cmpRows(), mx = Math.max(...rows.map((r) => r.upd));
         return `<table class="tb cmp"><thead><tr><th>תכנית</th><th>קומות</th><th>יחידות</th><th>יחידות לדונם</th><th></th><th>מ"ר לדונם</th><th>מכפיל</th><th>קרקע לציבור</th><th>מסחר</th><th>תעסוקה</th></tr></thead><tbody>
           ${rows.map((r) => `<tr class="${r.mine ? 'mine' : ''}"><th>${r.name}</th><td>${r.floors}</td><td>${n0(r.units)}</td><td class="num">${r.upd.toFixed(1)}</td><td class="barcell"><i style="background:${r.col};width:${(r.upd / mx) * 100}%"></i></td><td>${n0(r.m2d)}</td><td>${r.mult.toFixed(2)}</td><td>${r.pub}%</td><td>${n0(r.com)}</td><td>${r.emp}</td></tr>`).join('')}</tbody></table>
           <p class="mark">${K.neighbors.basis}</p>`; },
       more: () => `<h3>רח"ק לפי מספר קומות, ברג/1</h3>` + tb(['קומות', 'רח"ק'], K.neighbors.framework.far, 'half') + list(K.neighbors.framework.rules) + `<p class="small">${K.neighbors.framework.status} ${K.neighbors.framework.source}</p><h3>הסתייגויות</h3>${list(K.neighbors.caveats)}`,
       src: 'חישוב על נתוני התקנונים ועל חלופות המחולל. רח"ק אינו נקוב באף תקנון.', level: 'הערכה' },
-    { name: 'מה הצענו ומה קיבלו', q: 'איפה המתחם מציע פחות מהשכנים, ואיפה יותר?', title: () => 'המתחם מציע <b>פחות גובה ופחות קרקע לציבור</b>, ויותר מסחר מכל שכניו',
+    { name: 'מה הצענו ומה קיבלו', mini: () => ({ focus: 'all' }), q: 'איפה המתחם מציע פחות מהשכנים, ואיפה יותר?', title: () => 'המתחם מציע <b>פחות גובה ופחות קרקע לציבור</b>, ויותר מסחר מכל שכניו',
       lead: () => { const g = gapRows(); return tb(['נושא', 'המתחם, בחלופות היום', 'השכנים', 'המשמעות'], g); },
       more: () => `<p>${K.neighbors.site.note}</p><p>ההשוואה אינה מלמדת על זכות. היא מלמדת מה הוועדות היו מוכנות לקדם באותו גוש, ובאיזה מחיר ציבורי.</p>`,
       src: 'השוואה בין חלופות הייחוס שבתיק המאוחד לבין תקנוני שלוש התכניות הסמוכות.', level: 'הערכה' },
@@ -297,7 +297,7 @@ export function renderFoot(el, s, k, legend) {
 // ---------- שלוש רמות לכל מידע, באותו דף ובגלילה: תמצית, סיכום, פירוט ----------
 const DEPTHS = ['', 'תמצית', 'סיכום', 'פירוט'];
 const sec = (n, html) => (html ? `<section class="lvs" data-lv="${n}"><h2 class="lvh"><i>${n}</i>${DEPTHS[n]}</h2>${html}</section>` : '');
-const withMini = (mini, body) => (mini ? `<div class="withmini"><div class="mcol">${body}</div><div class="mini3d"></div></div>` : body);
+const withMini = (mini, body) => (mini ? `<div class="withmini"><div class="mcol">${body}</div><div class="miniw"><div class="mini3d"></div><div class="minialts"></div></div></div>` : body);
 
 // השורה השנייה במסגרת הניווט: המסכים של השלב, ובקצה שלושת כפתורי הרמה. הם מגלגלים בתוך הדף.
 export function renderSub(el, items, levels) {
@@ -318,7 +318,7 @@ export function renderScreen(el, s, k, ctx) {
   const st = STAGES[s - 1], x = st.screens[k - 1];
   el.dataset.family = x.family || st.family || ''; el.className = 'page scr';
   if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return null; }
-  const more = x.more ? x.more(ctx) : '', mini = x.mini ? x.mini(ctx) : null;
+  const more = x.more ? x.more(ctx) : '', mini = (x.mini && x.mini(ctx)) || (s >= 4 ? { focus: 'site', alts: true } : { focus: 'site' }); // המודל תמיד ליד הטקסט
   el.innerHTML = withMini(mini, sec(1, `<header class="sh"><div class="chip"><b>${s}.${k}</b><span>${st.name}</span></div><div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>`)
     + sec(2, `<div class="lead">${x.lead(ctx)}</div>`) + sec(3, more ? `<div class="more">${more}</div>` : ''))
     + `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>`;

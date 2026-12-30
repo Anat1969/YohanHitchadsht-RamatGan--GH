@@ -2,7 +2,8 @@
 import { compute, mixBreak, commerceMatrix } from './model.js';
 import { YA, engine, yaCalc, SCENARIOS, RATE_BASES } from './ya.js';
 import { COL } from './colors.js';
-import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
+import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, STAGE_META, NB_DOCS, docsLine, CHANGELOG, BOOK_NEWS } from './data.js';
+import { CRITERIA, ranked, allLights, LIGHT_NAME, VERDICT, COMMON_GAP } from './lights.js';
 import { siteMap, timeline, barriersHtml, altRow } from './pages.js';
 
 const TOL = 0.005;
@@ -72,32 +73,54 @@ const view = (c) => ({ scen: c.state.params.scen || YA.defaultScenario, rate: c.
 const NB = YA.benchmarks, nbRange = (k) => [Math.min(...NB.map((b) => b[k])), Math.max(...NB.map((b) => b[k]))];
 const within = (v, [lo, hi]) => (v > hi + 0.005 ? 'bad' : v < lo - 0.005 ? '' : 'ok');
 const bal = (v) => `<span dir="ltr">${pct(v)}</span>`;
+
+// ---------- הרמזור על המסך: שורה תחתונה, כרטיס לכל חלופה, ומטריצה של חלופות מול קריטריונים ----------
+const dot = (l, t = '') => `<i class="lt ${l}" title="${LIGHT_NAME[l]}${t ? ': ' + t : ''}"></i>`;
+export function bottomLine(v) {
+  const R = ranked(v), g = R.filter((l) => l.overall === 'g'), y = R.filter((l) => l.overall === 'y' && !l.a.hist), r = R.filter((l) => l.overall === 'r' && !l.a.hist);
+  const first = g[0] || y[0];
+  if (!first) return 'השורה התחתונה: <b>אף חלופה אינה ראויה לקידום</b> בהנחות האלה';
+  return `השורה התחתונה: ${g.length ? '' : '<b>אין חלופה ירוקה.</b> '}לקדם את <b>${first.id}</b>${g.length ? '' : ' בתנאים'}${y.filter((l) => l !== first).length ? `, עם ${y.filter((l) => l !== first)[0].id} כגיבוי` : ''}${r.length ? `, ולא את ${r.map((l) => l.id).join(' ו־')}` : ''}`;
+}
+export function lightsHtml(v, compact = false) {
+  const R = ranked(v), A = allLights(v);
+  const cards = `<div class="lights">${R.map((l, i) => `<div class="lc ${l.overall}"><span class="lr">${i + 1}</span><b>${l.id}</b><em>${VERDICT[l.overall]}</em><p>${l.line.replace(/^[^:.]+[:.]\s*/, '')}</p></div>`).join('')}</div>`;
+  if (compact) return cards;
+  return `${cards}
+    <div class="lmxw"><table class="tb lmx"><thead><tr><th>חלופה</th>${CRITERIA.map((k) => `<th title="${k.what}. ${k.rule}.">${k.name}${k.gate ? '<small>סף</small>' : ''}</th>`).join('')}<th>עדיפות</th></tr></thead><tbody>
+      ${R.map((l) => `<tr><th>${l.id}<small>${l.a.floors.join(' + ')} ק׳</small></th>${l.cells.map((k) => `<td class="lx ${k.light}" title="${k.what}">${k.text}</td>`).join('')}<td class="lx ${l.overall} lo">${R.findIndex((q) => q.id === l.id) + 1}. ${VERDICT[l.overall]}</td></tr>`).join('')}</tbody></table></div>
+    <p class="mark">${COMMON_GAP}</p>
+    <p class="small">תרחיש ריאלי, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ${toGen} · ירוק: עומד. צהוב: גבולי. אדום: נופל. העמודות המסומנות "סף" פוסלות חלופה כשהן אדומות.</p>`;
+}
 function sevenScreen() {
   return {
-    name: 'שבע החלופות', mini: () => ({ focus: 'site', params: PRESETS.find((x) => x.id === '185').params, label: '185 יחידות' }),
+    name: 'שבע החלופות', mini: (c) => { const id = ranked(view(c))[0].id; return { focus: 'site', params: PRESETS.find((x) => x.id === id).params, label: `${id} יחידות, ראשונה בעדיפות` }; },
     q: 'מה נותנת כל אחת משבע החלופות, ואיפה היא ביחס לשכנים?',
-    title: (c) => { const v = view(c), T = YA.base.target, ok = YA.alts.filter((a) => !a.hist && !a.cond && yaCalc(a.id, v).onCost >= T).map((a) => a.id);
-      return ok.length ? `<b>${ok.join(' ו־')} יחידות</b> עוברות את סף ה־${Math.round(T * 100)}% ונשארות בטווח השכנים` : `בתרחיש ה${YA.scenarios[v.scen].name.toLowerCase()}, <b>אף חלופה שבטווח השכנים אינה עוברת את סף ה־${Math.round(T * 100)}%</b>`; },
-    lead: (c) => { const v = view(c), fr = nbRange('farGross'), dr = nbRange('densGross');
-      return `<table class="tb cmp"><thead><tr><th>חלופה</th><th>בינוי</th><th>מסחר</th><th>רח"ק ברוטו</th><th>יח"ד לדונם</th><th>יתרה על העלות</th></tr></thead><tbody>
+    title: (c) => bottomLine(view(c)),
+    lead: (c) => lightsHtml(view(c)),
+    more: (c) => { const v = view(c), fr = nbRange('farGross'), dr = nbRange('densGross'), F = YA.focus;
+      const data = `<table class="tb cmp"><thead><tr><th>חלופה</th><th>בינוי</th><th>מסחר</th><th>רח"ק ברוטו</th><th>יח"ד לדונם</th><th>יתרה על העלות</th></tr></thead><tbody>
         ${YA.alts.map((a) => { const x = yaCalc(a.id, v), irr = x.f.irrE;
           return `<tr class="${a.lead ? 'mine' : ''}"><th>${a.id}<small>${a.role}</small></th><td class="nw">${a.floors.join(' + ')} ק׳<small>${Math.round(a.heightM)} מ׳, תכסית ${a.coveragePct}%</small></td><td>${n0(a.com)}</td>
             <td class="num ${within(x.farG, fr)}">${n2(x.farG)}</td><td class="num ${within(x.densG, dr)}">${x.densG.toFixed(1)}</td>
             <td class="num ${x.onCost < 0 ? 'bad' : x.onCost >= YA.base.target ? 'ok' : ''}">${bal(x.onCost)}<small>תשואה להון ${irr == null || irr < 0 ? 'שלילית' : bal(irr)}</small></td></tr>`; }).join('')}
         <tr><th>השכנים<small>שלוש תכניות, אף אחת לא אומתה כתקפה</small></th><td class="nw">18 עד 40 ק׳<small>68 עד 155 מ׳</small></td><td class="nw">150 עד 525</td><td class="num">${n2(fr[0])} עד ${n2(fr[1])}</td><td class="num">${dr[0]} עד ${dr[1]}</td><td class="num">15.3%<small>בתכנית אחת</small></td></tr></tbody></table>
         <p class="mark">תרחיש <b>${YA.scenarios[v.scen].name}</b>, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ${toGen}</p>
-        <p class="small">רח"ק וצפיפות על אותו בסיס של השכנים: ברוטו עילי ויחידות, חלקי השטח הרשום, 3,314 מ"ר. ירוק: בטווח השכנים, או מעל הסף. אדום: מעליהם.</p>`; },
-    more: (c) => { const v = view(c), F = YA.focus;
+        <p class="small">רח"ק וצפיפות על אותו בסיס של השכנים: ברוטו עילי ויחידות, חלקי השטח הרשום, 3,314 מ"ר.</p>`;
       const sc = tb(['יתרה על העלות', ...SCENARIOS.map(([, n]) => n)], F.flatMap((id) => RATE_BASES.map(([rk, rn]) => [`${id}<small>${rn}</small>`, ...SCENARIOS.map(([k]) => { const o = yaCalc(id, { ...v, scen: k, rate: rk }).onCost; return `<span class="${o < 0 ? 'bad' : o >= YA.base.target ? 'ok' : ''}">${bal(o)}</span>`; })])));
       const ex = tb(['דירות קיימות', ...F], [47, 48].map((e) => [String(e), ...F.map((id) => bal(yaCalc(id, { ...v, exist: e }).onCost))]), 'half');
-      return `<h3>אותן חלופות, בחמישה תרחישים ובשני בסיסי עלויות</h3>${sc}
+      return `<h3>איך הרמזור נקבע</h3>${tb(['קריטריון', 'מה נבדק', 'הכלל', 'מקור'], CRITERIA.map((k) => [`${k.name}${k.gate ? '<small>קריטריון סף</small>' : ''}`, k.what, k.rule, k.src]))}
+        <p class="small">אדום בקריטריון סף פוסל את החלופה. בלי אדום כזה: ירוק אם אין אדום ויש לכל היותר צהוב אחד, אחרת צהוב. הספים הם הנחות עבודה, לא תקן.</p>
+        <h3>הנתונים של שבע החלופות</h3>${data}
+        <h3>אותן חלופות, בחמישה תרחישים ובשני בסיסי עלויות</h3>${sc}
         <p class="mark">${YA.scopeNote}</p>
         <h3>47 או 48 דירות קיימות</h3>${ex}<p class="small">${YA.paramNotes.exist.note}.</p>
         <h3>חניה ומרתף</h3><p>${YA.parkNote} ${YA.basementNote}.</p>
         <h3>פריטי עלות שאין להם סכום</h3>${list(YA.missingCosts)}
         <h3>שאלות פתוחות, ומי עונה</h3>${tb(['מי', 'מה'], YA.questions.map((q) => [q.role, q.text]))}
-        <h3>מה למדנו מהשכנים</h3>${list(YA.nbLesson)}`; },
-    src: 'מנוע החישוב בגרסה 3.2 וקובץ הפרויקט מיום 27.12.2026. התוצאות זהות ל־140 מקרי הייחוס שנמסרו. יתרה מותנית לפני מס: לא רווח מאומת, לא שומה ולא זכות.', level: 'הנחה',
+        <h3>מה למדנו מהשכנים</h3>${list(YA.nbLesson)}
+        <h3>מה התחדש בספר הפרויקט</h3>${tb(['נושא', 'מה נאמר', 'איפה', 'מעמד'], BOOK_NEWS)}`; },
+    src: 'מנוע החישוב בגרסה 3.2 וקובץ הפרויקט מיום 27.12.2026, וספר הפרויקט מאותו יום. התוצאות זהות ל־140 מקרי הייחוס שנמסרו. הרמזור הוא כלי סינון שספיו הנחות. יתרה מותנית לפני מס: לא רווח מאומת, לא שומה ולא זכות.', level: 'הנחה',
   };
 }
 
@@ -294,7 +317,8 @@ export const STAGES = [
       more: () => `<h3>מה צריך לאמת לפני שנשענים על ההמלצה</h3>${list(K.neighbors.recommendation.conditions)}<p class="mark">${K.neighbors.recommendation.not}</p>`,
       src: 'ניתוח ההשוואה לשלוש התכניות הסמוכות ולרג/1. זו הערכה, לא זכות ולא חוות דעת.', level: 'הערכה' },
     { name: 'ההמלצה', q: 'איזו חלופה לקדם לבדיקה, ולמה?', title: (c) => (c.state.recommended ? `החלופה המומלצת: <b>${esc(c.state.recommended.name)}</b>` : 'ההמלצה היא שלך, <b>וטרם סומנה חלופה</b>'),
-      lead: (c) => `<div class="two"><div><h3>החלופה</h3>${c.state.recommended ? `<table class="tb"><tbody>${altRow(esc(c.state.recommended.name), c.state.recommended.params, 'sum')}</tbody></table>` : '<p class="mid">בוחרים חלופה במחולל ומסמנים אותה כאן.</p>'}
+      lead: (c) => `<h3>השורה התחתונה המחושבת</h3><p class="bl">${bottomLine(view(c))}.</p>${lightsHtml(view(c), true)}<p class="small">הרמזור המלא והכללים שלו במסך <a href="#/5/5">5.5</a>. זו מסקנה מחושבת, לא המלצה.</p>
+        <div class="two"><div><h3>החלופה</h3>${c.state.recommended ? `<table class="tb"><tbody>${altRow(esc(c.state.recommended.name), c.state.recommended.params, 'sum')}</tbody></table>` : '<p class="mid">בוחרים חלופה במחולל ומסמנים אותה כאן.</p>'}
           <p><button class="go sm" data-rec="1">סימון החלופה שבמחולל כמומלצת</button></p></div>
         <div><h3>עמדת האדריכלית</h3><textarea data-notes="1" maxlength="4000" placeholder="איזו חלופה אפשר לקדם לבדיקה ומדוע, ומה חסר. הטקסט נשמר ונכנס לתיק התשובה.">${esc(c.state.notes || '')}</textarea></div></div>`,
       src: 'המסקנה המחושבת אינה המלצה. ההמלצה נכתבת כאן, בידי האדריכלית.', level: 'פתוח' },
@@ -318,6 +342,14 @@ export const STAGES = [
       src: 'התיק המאוחד (D02), עמ׳ 8, ואינדקס הפערים של גרוק (G08).', level: 'עובדה' },
   ] },
 ];
+
+// מסכים שנשענים על מסמכים אחרים מהשלב שלהם, או שעודכנו במועד אחר
+for (const k of [5, 6, 7]) Object.assign(STAGES[2].screens[k - 1], { docs: ['nb', 'ya', 'book'], upd: '30.12.2026' });
+Object.assign(STAGES[5].screens[3], { docs: ['nb', 'dossier'], upd: '23.12.2026' });
+{ const src = STAGES[0].screens[3], old = src.more;
+  src.docs = ['dossier', 'tabu', 'nb', 'ya', 'book', 'handoff']; src.upd = '30.12.2026';
+  src.more = (c) => (old ? old(c) : '') + `<h3>המסמכים שהתקבלו ב־29.12.2026</h3>${tb(['מסמך', 'תאריך', 'מה נקרא'], [['ספר הפרויקט, לקט אדריכלי', '27.12.2026', '20 עמודים: מדיניות, שכנים, חלופות, שטחים, חניה, תרחישים ומנופים'], ['חבילת נתונים ומנוע חישוב', '27.12.2026', 'קובץ הפרויקט, המנוע ו־140 תוצאות ייחוס. נבדק אחד לאחד'], ['מסמך ההעברה המקצועי', '28.12.2026', 'שני עמודים: מה לעדכן, שאלות פתוחות ובקרת התאמה'], ['המודל האינטראקטיבי של היזם', '28.12.2026', 'לא נקרא. האפליקציה נשענת על המנוע ועל הנתונים שלו']])}
+    <h3>יומן השדרוגים</h3>${tb(['תאריך', 'מה השתנה', 'על מה נשען'], CHANGELOG)}`; }
 
 export const LEGACY = { '': [1, 1], open: [1, 2], gen: [5, 4], site: [2, 1], gates: [7, 1], answer: [8, 1] };
 export const total = () => STAGES.reduce((s, x) => s + x.screens.length, 0);
@@ -367,7 +399,7 @@ export function renderScreen(el, s, k, ctx) {
   const more = x.more ? x.more(ctx) : '', mini = (x.mini && x.mini(ctx)) || (s >= 4 ? { focus: 'site', alts: true } : { focus: 'site' }); // המודל תמיד ליד הטקסט
   el.innerHTML = withMini(mini, sec(1, `<header class="sh"><div class="chip"><b>${s}.${k}</b><span>${st.name}</span></div><div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>`)
     + sec(2, `<div class="lead">${x.lead(ctx)}</div>`) + sec(3, more ? `<div class="more">${more}</div>` : ''))
-    + `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>`;
+    + `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>` + docsLine(x.docs || STAGE_META[s - 1].docs, x.upd || STAGE_META[s - 1].upd);
   return mini;
 }
 

@@ -32,7 +32,8 @@ function fix(s) {
   s.saved = s.saved || []; s.gates = s.gates || {}; s.notes = s.notes || ''; s.recommended = s.recommended || null;
   // מצב שנשמר לפני גרסה 3.2: המסה נשמרת, והכלכלה עוברת לתרחיש הריאלי ולבסיס השמאים
   [s, ...s.saved, ...(s.recommended ? [s.recommended] : [])].forEach((x) => { const p = x.params; if (!p.mix) p.mix = { ...DEFAULT_MIX };
-    if (!p.scen) { p.scen = DEFAULTS.scen; p.rate = DEFAULTS.rate; p.target = YA.base.target; p.comStalls = false; } });
+    if (!p.scen) { p.scen = DEFAULTS.scen; p.rate = DEFAULTS.rate; p.target = YA.base.target; p.comStalls = false;
+      if (p.existingUnits === 47) p.existingUnits = DEFAULTS.exist; } }); // 47 היה ברירת המחדל הישנה ולא בחירה. עד אימות משפטי ברירת המחדל היא 48
   if (!presetById(s.presetId)) s.presetId = null;
   return s;
 }

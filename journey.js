@@ -1,5 +1,6 @@
 // המסלול: שמונה שלבים, מסך אחד לכל שאלה. כל מסך בנוי משלוש שכבות: השורה, הפירוט, המקור.
 import { compute, mixBreak, commerceMatrix } from './model.js';
+import { YA, engine, yaCalc, SCENARIOS, RATE_BASES } from './ya.js';
 import { COL } from './colors.js';
 import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
 import { siteMap, timeline, barriersHtml, altRow } from './pages.js';
@@ -33,11 +34,12 @@ function verdict(p) {
   const top = Math.max(...p.buildings.map((b) => b.floors));
   (r.ratioSell <= p.farCap + TOL ? pro : con).push(`יחס לפי שטח סחיר ${n2(r.ratioSell)}, מול תקרה של ${n2(p.farCap)}`);
   (r.ratioGross <= p.farCap + TOL ? pro : con).push(`יחס לפי ברוטו עילי ${n2(r.ratioGross)}`);
-  (r.margin >= p.target ? pro : con).push(`רווח <span dir="ltr">${pct(r.margin)}</span> בבדיקת לחץ, מול יעד של ${Math.round(p.target * 100)}%`);
+  (r.margin >= p.target ? pro : con).push(`יתרה מותנית <span dir="ltr">${pct(r.margin)}</span> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף של ${Math.round(p.target * 100)}%`);
   (r.basementFloors <= 4 ? pro : con).push(`כ־${r.basementFloors.toFixed(1)} קומות מרתף ל־${n0(r.stalls)} חניות`);
   (r.coverage <= 0.5 ? pro : con).push(`תכסית ${Math.round(r.coverage * 100)}%`);
   mean.push(top <= 10 ? 'גובה של עד 10 קומות מתאים למסלול ההיתרים הנפרדים, שמוגבל ב־1,650 מ"ר לאיחוד.' : `גובה של ${top} קומות מחייב תכנית מפורטת, והיא נשענת על רג/1 שעדיין בהליך.`);
   mean.push(`מכפיל של ${(r.totalUnits / p.existingUnits).toFixed(2)} על ${p.existingUnits} דירות קיימות. התקדים ברחוב: כ־3.21.`);
+  mean.push(`על בסיס השכנים: רח"ק ברוטו ${n2(r.farLandGross)} ו־${r.densityLandGross.toFixed(1)} יחידות לדונם. אצלם 7.40 עד 7.89, ו־50.2 עד 58.4.`);
   return { r, pro, con, mean, top };
 }
 
@@ -50,18 +52,59 @@ function altScreen(i) {
       const s = c.state.saved[i];
       if (!s) return `<div class="empty"><p>שלוש החלופות הן שלך. בונים אותן במחולל ושומרים, והן מופיעות כאן.</p>
         <p>אפשר להתחיל מאחת מנקודות הייחוס של התיק:</p>
-        <p>${PRESETS.map((x, j) => `<button class="go sm" data-start="${j}">חלופה ${x.name}: ${x.shape}</button>`).join(' ')}</p></div>`;
+        <p>${PRESETS.map((x, j) => (x.hist ? '' : `<button class="go sm" data-start="${j}">${x.name} יחידות: ${x.shape}</button>`)).join(' ')}</p></div>`;
       const v = verdict(s.params);
       return `<div class="altc"><div class="altn">${i + 1}</div><div class="altd">${c.mini(s.params)}<b>${esc(s.name)}</b>
           <span>${s.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות</span>
           <button class="go sm" data-open="${i}">פתיחה במחולל</button></div>
-        <div class="bigs">${big(n0(v.r.totalUnits), 'יחידות')}${big(n0(v.r.gross), 'מ"ר ברוטו עילי')}${big(n2(v.r.ratioGross), 'יחס ברוטו', v.r.ratioGross > s.params.farCap + TOL ? 'bad' : 'ok')}${big(`<span dir="ltr">${pct(v.r.margin)}</span>`, 'רווח', v.r.margin < 0 ? 'bad' : '')}</div></div>
+        <div class="bigs">${big(n0(v.r.totalUnits), 'יחידות')}${big(n0(v.r.gross), 'מ"ר ברוטו עילי')}${big(n2(v.r.ratioGross), 'יחס ברוטו', v.r.ratioGross > s.params.farCap + TOL ? 'bad' : 'ok')}${big(`<span dir="ltr">${pct(v.r.margin)}</span>`, 'יתרה על העלות', v.r.margin < 0 ? 'bad' : '')}</div></div>
         <div class="pc"><div><h3>יתרונות</h3>${v.pro.length ? list(v.pro) : '<p class="mid">אין, לפי המדדים שנבדקו.</p>'}</div>
           <div><h3>חסרונות</h3>${v.con.length ? list(v.con) : '<p class="mid">אין, לפי המדדים שנבדקו.</p>'}</div>
           <div><h3>משמעויות</h3>${list(v.mean)}</div></div>`;
     },
-    src: 'חישוב המחולל, לפי נוסחאות המודל הביקורתי (D03). ספי ההשוואה הם הנחות: תקרת הרח"ק, יעד הרווח, 4 מרתפים ותכסית של 50%.', level: 'הנחה',
+    src: 'חישוב המחולל, והכלכלה במנוע בגרסה 3.2 מיום 27.12.2026. ספי ההשוואה הם הנחות: תקרת הרח"ק, סף היתרה, 4 מרתפים ותכסית של 50%.', level: 'הנחה',
   };
+}
+
+
+// ---------- שבע החלופות של גרסה 3.2, כפי שנמסרו: היחידות קבועות, והתרחיש, בסיס העלויות ומספר הדירות הקיימות לפי המחולל ----------
+const view = (c) => ({ scen: c.state.params.scen || YA.defaultScenario, rate: c.state.params.rate || YA.defaultRate, exist: c.state.params.existingUnits === 47 ? 47 : 48 });
+const NB = YA.benchmarks, nbRange = (k) => [Math.min(...NB.map((b) => b[k])), Math.max(...NB.map((b) => b[k]))];
+const within = (v, [lo, hi]) => (v > hi + 0.005 ? 'bad' : v < lo - 0.005 ? '' : 'ok');
+const bal = (v) => `<span dir="ltr">${pct(v)}</span>`;
+function sevenScreen() {
+  return {
+    name: 'שבע החלופות', mini: () => ({ focus: 'site', params: PRESETS.find((x) => x.id === '185').params, label: '185 יחידות' }),
+    q: 'מה נותנת כל אחת משבע החלופות, ואיפה היא ביחס לשכנים?',
+    title: (c) => { const v = view(c), T = YA.base.target, ok = YA.alts.filter((a) => !a.hist && !a.cond && yaCalc(a.id, v).onCost >= T).map((a) => a.id);
+      return ok.length ? `<b>${ok.join(' ו־')} יחידות</b> עוברות את סף ה־${Math.round(T * 100)}% ונשארות בטווח השכנים` : `בתרחיש ה${YA.scenarios[v.scen].name.toLowerCase()}, <b>אף חלופה שבטווח השכנים אינה עוברת את סף ה־${Math.round(T * 100)}%</b>`; },
+    lead: (c) => { const v = view(c), fr = nbRange('farGross'), dr = nbRange('densGross');
+      return `<table class="tb cmp"><thead><tr><th>חלופה</th><th>בינוי</th><th>מסחר</th><th>רח"ק ברוטו</th><th>יח"ד לדונם</th><th>יתרה על העלות</th></tr></thead><tbody>
+        ${YA.alts.map((a) => { const x = yaCalc(a.id, v), irr = x.f.irrE;
+          return `<tr class="${a.lead ? 'mine' : ''}"><th>${a.id}<small>${a.role}</small></th><td class="nw">${a.floors.join(' + ')} ק׳<small>${Math.round(a.heightM)} מ׳, תכסית ${a.coveragePct}%</small></td><td>${n0(a.com)}</td>
+            <td class="num ${within(x.farG, fr)}">${n2(x.farG)}</td><td class="num ${within(x.densG, dr)}">${x.densG.toFixed(1)}</td>
+            <td class="num ${x.onCost < 0 ? 'bad' : x.onCost >= YA.base.target ? 'ok' : ''}">${bal(x.onCost)}<small>תשואה להון ${irr == null || irr < 0 ? 'שלילית' : bal(irr)}</small></td></tr>`; }).join('')}
+        <tr><th>השכנים<small>שלוש תכניות, אף אחת לא אומתה כתקפה</small></th><td class="nw">18 עד 40 ק׳<small>68 עד 155 מ׳</small></td><td class="nw">150 עד 525</td><td class="num">${n2(fr[0])} עד ${n2(fr[1])}</td><td class="num">${dr[0]} עד ${dr[1]}</td><td class="num">15.3%<small>בתכנית אחת</small></td></tr></tbody></table>
+        <p class="mark">תרחיש <b>${YA.scenarios[v.scen].name}</b>, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ${toGen}</p>
+        <p class="small">רח"ק וצפיפות על אותו בסיס של השכנים: ברוטו עילי ויחידות, חלקי השטח הרשום, 3,314 מ"ר. ירוק: בטווח השכנים, או מעל הסף. אדום: מעליהם.</p>`; },
+    more: (c) => { const v = view(c), F = YA.focus;
+      const sc = tb(['יתרה על העלות', ...SCENARIOS.map(([, n]) => n)], F.flatMap((id) => RATE_BASES.map(([rk, rn]) => [`${id}<small>${rn}</small>`, ...SCENARIOS.map(([k]) => { const o = yaCalc(id, { ...v, scen: k, rate: rk }).onCost; return `<span class="${o < 0 ? 'bad' : o >= YA.base.target ? 'ok' : ''}">${bal(o)}</span>`; })])));
+      const ex = tb(['דירות קיימות', ...F], [47, 48].map((e) => [String(e), ...F.map((id) => bal(yaCalc(id, { ...v, exist: e }).onCost))]), 'half');
+      return `<h3>אותן חלופות, בחמישה תרחישים ובשני בסיסי עלויות</h3>${sc}
+        <p class="mark">${YA.scopeNote}</p>
+        <h3>47 או 48 דירות קיימות</h3>${ex}<p class="small">${YA.paramNotes.exist.note}.</p>
+        <h3>חניה ומרתף</h3><p>${YA.parkNote} ${YA.basementNote}.</p>
+        <h3>פריטי עלות שאין להם סכום</h3>${list(YA.missingCosts)}
+        <h3>שאלות פתוחות, ומי עונה</h3>${tb(['מי', 'מה'], YA.questions.map((q) => [q.role, q.text]))}
+        <h3>מה למדנו מהשכנים</h3>${list(YA.nbLesson)}`; },
+    src: 'מנוע החישוב בגרסה 3.2 וקובץ הפרויקט מיום 27.12.2026. התוצאות זהות ל־140 מקרי הייחוס שנמסרו. יתרה מותנית לפני מס: לא רווח מאומת, לא שומה ולא זכות.', level: 'הנחה',
+  };
+}
+
+// מנופים: מה מזיז את היתרה של חלופה, ובכמה נקודות אחוז
+function leverRows(id, v) {
+  const x0 = yaCalc(id, v);
+  return YA.levers.map((lv) => { const x = yaCalc(id, { ...v, ...engine.leverOver(lv, x0.p) }); return { ...lv, d: (x.onCost - x0.onCost) * 100 }; }).sort((a, b) => b.d - a.d);
 }
 
 const K0 = (k) => ({ toString: () => K[k].source }); // מקור שנקרא ממודל הידע בזמן ההצגה
@@ -71,21 +114,21 @@ function cmpRows() {
   const s = K.neighbors.site, d = s.areaGross / 1000;
   const nb = K.neighbors.plans.map((p) => ({ name: `${p.id}<small>${p.name}</small>`, floors: p.floors.value, units: p.units.value, upd: p.units.value / (p.areaGross.value / 1000), m2d: p.areaAbove.value / (p.areaGross.value / 1000),
     mult: p.units.value / p.existingUnits.value, pub: Math.round(p.publicLandPct.value), com: p.commerce, emp: p.employment || 'אין', col: COL[p.id] }));
-  const mine = PRESETS.filter((x) => x.id !== 't').map((x) => { const r = compute(x.params); return { mine: true, name: `המתחם, ייחוס ${x.name}<small>${x.shape}</small>`, floors: Math.max(...x.params.buildings.map((b) => b.floors)), units: r.totalUnits, upd: r.totalUnits / d, m2d: r.gross / d,
+  const mine = PRESETS.filter((x) => !x.hist).map((x) => { const r = compute(x.params); return { mine: true, name: `המתחם, ${x.name} יחידות<small>${x.shape}</small>`, floors: Math.max(...x.params.buildings.map((b) => b.floors)), units: r.totalUnits, upd: r.totalUnits / d, m2d: r.gross / d,
     mult: r.totalUnits / s.existingUnits, pub: Math.round(s.publicLandPct), com: x.params.commerce, emp: 'אין', col: COL.site }; });
   return [...nb, ...mine];
 }
 function gapRows() {
   const P = K.neighbors.plans, R = cmpRows().filter((r) => r.mine), rng = (a) => `${Math.min(...a)} עד ${Math.max(...a)}`;
   return [
-    ['גובה', `${rng(R.map((r) => r.floors))} קומות`, `${rng(P.map((p) => p.floors.value))} קומות`, 'יש מקום לבקש יותר גובה'],
-    ['יחידות לדונם ברוטו', rng(R.map((r) => Math.round(r.upd))), rng(P.map((p) => Math.round(p.units.value / (p.areaGross.value / 1000)))), 'חלופת 202 כבר מעל השכנים. חלופת 152 מתחתם'],
+    ['גובה', `${rng(R.map((r) => r.floors))} קומות`, `${rng(P.map((p) => p.floors.value))} קומות`, 'המגדל כבר בטווח השכנים, ומתחת לגבוה שבהם'],
+    ['יחידות לדונם ברוטו', rng(R.map((r) => Math.round(r.upd))), rng(P.map((p) => Math.round(p.units.value / (p.areaGross.value / 1000)))), '202 מעל כל השכנים. 175 עד 190 בתוך הטווח'],
     ['מכפיל על הקיים', `${Math.min(...R.map((r) => r.mult)).toFixed(2)} עד ${Math.max(...R.map((r) => r.mult)).toFixed(2)}`, `${Math.min(...P.map((p) => p.units.value / p.existingUnits.value)).toFixed(2)} עד ${Math.max(...P.map((p) => p.units.value / p.existingUnits.value)).toFixed(2)}`, 'בטווח של השכנים'],
     ['קרקע לציבור', `${K.neighbors.site.publicLandPct}%, דרך בלבד`, `${rng(P.map((p) => Math.round(p.publicLandPct.value)))}%`, 'הפער הגדול ביותר. הקצאה תידרש'],
     ['מסחר', `${rng(R.map((r) => r.com))} מ"ר`, `${rng(P.map((p) => p.commerce))} מ"ר`, 'המתחם כבר מציע יותר מהשכנים'],
     ['תעסוקה', 'אין', 'אין, באף אחת', 'אין תקדים בסביבה'],
     ['דיור בהישג יד', 'אין', '32 יחידות בתכנית אחת, אין בשתיים', 'עשוי להידרש כתמורה לגובה'],
-    ['רווח יזמי', 'יעד של 18% במחולל', '15.3% מול רף של 16%, בתכנית אחת', 'הרף שהתקבל בסמוך נמוך מהיעד'],
+    ['יתרה יזמית', 'סף של 16% במחולל', '15.3% מול רף של 16%, בתכנית אחת', 'אותו רף. 185 ו־190 עוברות אותו רק בתרחיש הריאלי'],
   ];
 }
 
@@ -183,17 +226,17 @@ export const STAGES = [
         ['תכסית וחניה', `${p.coverage}. ${p.parking}.`], ['תמהיל', `${p.smallUnits}. דיור בהישג יד: ${p.affordable}.`], ['מטלות ותנאים', p.extras.join('. ') + '.']])
         + (p.economics ? `<p class="small"><b>כלכלה:</b> מחיר מכירה ${n0(p.economics.price)} שקלים למ"ר כולל מע"מ, עלות בנייה ${n0(p.economics.buildCost)}, רווח ${p.economics.profit}% מול רף של ${p.economics.threshold}%, היטל השבחה ${p.economics.levyM} מיליון. ${p.economics.note}</p>` : '')).join(''),
       src: 'תקנוני שלוש התכניות, חוות דעת מהנדסת העיר וחוות הדעת השמאית. נספחי הבינוי והתשריטים לא נקראו.', level: 'עובדה' },
-    { name: 'השוואה לשכנים', mini: () => ({ focus: 'all' }), q: 'איפה המתחם ביחס לשכנים, על אותו סרגל?', title: () => 'על בסיס אחיד, חלופת 202 <b>אינה מתחת לשכנים אלא מעליהם</b>, ובגובה היא רחוקה מהם',
+    { name: 'השוואה לשכנים', mini: () => ({ focus: 'all' }), q: 'איפה המתחם ביחס לשכנים, על אותו סרגל?', title: () => 'על בסיס אחיד, <b>175 עד 190 יחידות נמצאות בטווח השכנים</b>, ו־202 מעל כולם',
       lead: () => { const rows = cmpRows(), mx = Math.max(...rows.map((r) => r.upd));
         return `<table class="tb cmp"><thead><tr><th>תכנית</th><th>קומות</th><th>יחידות</th><th>יחידות לדונם</th><th></th><th>מ"ר לדונם</th><th>מכפיל</th><th>קרקע לציבור</th><th>מסחר</th><th>תעסוקה</th></tr></thead><tbody>
           ${rows.map((r) => `<tr class="${r.mine ? 'mine' : ''}"><th>${r.name}</th><td>${r.floors}</td><td>${n0(r.units)}</td><td class="num">${r.upd.toFixed(1)}</td><td class="barcell"><i style="background:${r.col};width:${(r.upd / mx) * 100}%"></i></td><td>${n0(r.m2d)}</td><td>${r.mult.toFixed(2)}</td><td>${r.pub}%</td><td>${n0(r.com)}</td><td>${r.emp}</td></tr>`).join('')}</tbody></table>
           <p class="mark">${K.neighbors.basis}</p>`; },
       more: () => `<h3>רח"ק לפי מספר קומות, ברג/1</h3>` + tb(['קומות', 'רח"ק'], K.neighbors.framework.far, 'half') + list(K.neighbors.framework.rules) + `<p class="small">${K.neighbors.framework.status} ${K.neighbors.framework.source}</p><h3>הסתייגויות</h3>${list(K.neighbors.caveats)}`,
-      src: 'חישוב על נתוני התקנונים ועל חלופות המחולל. רח"ק אינו נקוב באף תקנון.', level: 'הערכה' },
-    { name: 'מה הצענו ומה קיבלו', mini: () => ({ focus: 'all' }), q: 'איפה המתחם מציע פחות מהשכנים, ואיפה יותר?', title: () => 'המתחם מציע <b>פחות גובה ופחות קרקע לציבור</b>, ויותר מסחר מכל שכניו',
+      src: 'חישוב על נתוני התקנונים ועל חלופות גרסה 3.2. רח"ק אינו נקוב באף תקנון.', level: 'הערכה' },
+    { name: 'מה הצענו ומה קיבלו', mini: () => ({ focus: 'all' }), q: 'איפה המתחם מציע פחות מהשכנים, ואיפה יותר?', title: () => 'בגובה ובצפיפות המתחם כבר בטווח. <b>הפער שנשאר הוא קרקע לציבור</b>',
       lead: () => { const g = gapRows(); return tb(['נושא', 'המתחם, בחלופות היום', 'השכנים', 'המשמעות'], g); },
       more: () => `<p>${K.neighbors.site.note}</p><p>ההשוואה אינה מלמדת על זכות. היא מלמדת מה הוועדות היו מוכנות לקדם באותו גוש, ובאיזה מחיר ציבורי.</p>`,
-      src: 'השוואה בין חלופות הייחוס שבתיק המאוחד לבין תקנוני שלוש התכניות הסמוכות.', level: 'הערכה' },
+      src: 'השוואה בין חלופות גרסה 3.2 לבין תקנוני שלוש התכניות הסמוכות.', level: 'הערכה' },
     { name: 'חסמים', q: 'מה עלול לעצור, ומי מברר?', title: () => `<b>${BARRIERS.length} חסמים</b>, ורובם שאלה אחת לרשות`,
       lead: () => barriersHtml(), src: 'התיק המאוחד (D02), עמ׳ 3, 4 ו־8, והבקשה (D06).', level: 'הערכה' },
     { name: 'הזדמנויות', q: 'מה פועל לטובת המתחם?', title: () => 'שני דברים פועלים לטובת המתחם, <b>ואף אחד מהם אינו זכות</b>',
@@ -224,20 +267,23 @@ export const STAGES = [
       more: () => tb(['נקודת ייחוס', 'חניות', 'מרתף, מ"ר'], K.alternatives.alternatives.map((a) => [a.name, n0(a.stalls), n0(a.basement)]), 'half'),
       src: 'החלופה שבמחולל כרגע. יחס החניה הוא אומדן, לא תקן.', level: 'הנחה' },
   ] },
-  { name: 'חלופות', family: 'alt', screens: [altScreen(0), altScreen(1), altScreen(2), { name: 'המחולל', host: 'gen' }] },
+  { name: 'חלופות', family: 'alt', screens: [altScreen(0), altScreen(1), altScreen(2), { name: 'המחולל', host: 'gen' }, sevenScreen()] },
   { name: 'בחירה', screens: [
-    { name: 'השוואה', q: 'איך החלופות נראות זו לצד זו?', title: (c) => { const ok = PRESETS.map((x) => compute(x.params)).filter((r, i) => r.ratioGross <= PRESETS[i].params.farCap + TOL && r.margin >= PRESETS[i].params.target).length;
-        return ok ? `<b>${ok}</b> מנקודות הייחוס עומדות גם בתקרה וגם ביעד הרווח` : 'אף נקודת ייחוס <b>אינה עומדת גם בתקרה וגם ביעד הרווח</b>'; },
-      lead: (c) => `<table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>רווח</th></tr></thead><tbody>
+    { name: 'השוואה', q: 'איך החלופות נראות זו לצד זו?', title: (c) => { const T = YA.base.target, n = PRESETS.filter((x) => compute(x.params).margin >= T).length, nc = YA.alts.filter((a) => yaCalc(a.id, { ...view(c), scen: 'cons' }).onCost >= T).length;
+        return `<b>${n} מתוך ${PRESETS.length}</b> חלופות עוברות את סף ה־${Math.round(T * 100)}% בתרחיש הריאלי, ו<b>${nc ? nc : 'אף אחת'}</b> בשמרני`; },
+      lead: (c) => `<table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>יתרה</th></tr></thead><tbody>
         ${c.state.saved.map((x, i) => altRow(`חלופה ${i + 1}: ${esc(x.name)}`, x.params, 'mine')).join('')}${PRESETS.map((x) => altRow('ייחוס ' + x.name, x.params)).join('')}</tbody></table>
         ${c.state.saved.length ? '' : '<p class="mid">החלופות שלך יופיעו כאן אחרי שתישמרנה במחולל.</p>'}`,
-      src: 'חישוב המחולל. נקודות הייחוס מהתיק המאוחד (D02), עמ׳ 5.', level: 'הנחה' },
-    { name: 'רגישות', q: 'מה קורה כשהמחיר, העלות או התמורה זזים?', title: () => 'ירידה של 5% במחיר <b>הופכת את חלופת 202 להפסדית</b>',
-      lead: () => { const S = K.economics.sensitivity202, mx = Math.max(...S.map((x) => Math.abs(x[1])));
-        return `<table class="tb sens"><tbody>${S.map(([n, v, p]) => `<tr><th>${n}</th><td class="num ${v < 0 ? 'bad' : ''}" dir="ltr">${v}</td><td class="barcell"><i class="${v < 0 ? 'neg' : ''}" style="width:${(Math.abs(v) / mx) * 100}%"></i></td><td dir="ltr">${p}%</td></tr>`).join('')}</tbody></table>
-          <p class="small">רווח במיליוני שקלים בחלופת 202, מול בסיס של 21.2 מיליון ו־4.1%.</p>`; },
-      more: () => { const b = K.economics.breakEven202; return `<p>מחיר איזון: <b>${n0(b.zero)}</b> שקלים למ"ר. לרווח של 16%: ${n0(b.p16)}. לרווח של 18%: ${n0(b.p18)}. ${b.note}.</p><p>${K.economics.returnRule}</p>`; },
-      src: 'התיק המאוחד (D02), עמ׳ 7. כלי סינון, לא שומה.', level: 'הערכה' },
+      src: 'חישוב המחולל, בתרחיש הריאלי ובבסיס השמאים. שבע החלופות מגרסה 3.2, 27.12.2026. יחס הברוטו כאן הוא למגרש נטו, ולכן גבוה מהרח"ק שבהשוואה לשכנים.', level: 'הנחה' },
+    { name: 'רגישות', q: 'מה מזיז את היתרה, ובכמה?', mini: () => ({ focus: 'site', params: PRESETS.find((x) => x.id === '185').params, label: '185 יחידות' }),
+      title: (c) => { const L = leverRows('185', view(c)), w = L[L.length - 1]; return `ב־185 יחידות, <b>${w.name}</b> לבדו מוריד את היתרה ב־${Math.abs(w.d).toFixed(1)} נקודות`; },
+      lead: (c) => { const v = view(c), L = leverRows('185', v).filter((l) => l.dir === 'down'), mx = Math.max(...L.map((l) => Math.abs(l.d)));
+        return `<table class="tb sens"><tbody>${L.map((l) => `<tr><th>${l.name}<small>${l.cat}</small></th><td class="num bad" dir="ltr">${l.d.toFixed(1)}</td><td class="barcell"><i class="neg" style="width:${(Math.abs(l.d) / mx) * 100}%"></i></td><td>${l.who}</td></tr>`).join('')}</tbody></table>
+          <p class="small">שינוי ביתרה על העלות, בנקודות אחוז, בחלופת 185. בסיס: <b>${bal(yaCalc('185', v).onCost)}</b>, תרחיש ${YA.scenarios[v.scen].name.toLowerCase()}, ${YA.rates[v.rate].name}, ${v.exist} דירות קיימות.</p>`; },
+      more: (c) => { const v = view(c), L = leverRows('185', v).filter((l) => l.dir === 'up');
+        return `<h3>מה יכול לשפר, ומה נדרש כדי להישען על זה</h3>` + tb(['מנוף', 'נקודות אחוז', 'מעמד', 'מי מאשר'], L.map((l) => [`${l.name}<small>${l.desc}</small>`, `<span dir="ltr" class="${l.d < 0 ? 'bad' : ''}">${l.d > 0 ? '+' : ''}${l.d.toFixed(1)}</span>`, l.cert, l.who]))
+          + `<p class="mark">כל מנוף נבדק לבדו. מנופים אינם מצטברים אוטומטית, ורובם דורשים אישור מקצועי.</p><p>${K.economics.returnRule}</p>`; },
+      src: 'מנוע החישוב בגרסה 3.2, 27.12.2026: 24 מנופים שהוגדרו בקובץ הפרויקט. כלי סינון, לא שומה.', level: 'הנחה' },
     { name: 'מסחר', q: 'מסחר של 900, 1,500 או 2,000 מ"ר: נוסף או מחליף?', title: (c) => { const mx = commerceMatrix(c.state.params); return `באותה מעטפת, מסחר גדול <b>גורע ${mx[0][0].units - mx[0][2].units} יחידות</b>`; },
       lead: (c) => { const mx = commerceMatrix(c.state.params); return `<table class="tb"><thead><tr><th></th>${mx[0].map((x) => `<th>${n0(x.commerce)} מ"ר</th>`).join('')}</tr></thead>
         <tbody>${mx.map((row) => `<tr><th>${row[0].mode === 'add' ? 'נוסף למעטפת' : 'מחליף מגורים'}</th>${row.map((x) => `<td><b>${n0(x.units)}</b> יח"ד · ברוטו ${n0(x.gross)} · יחס ${n2(x.ratioGross)}</td>`).join('')}</tr>`).join('')}</tbody></table>

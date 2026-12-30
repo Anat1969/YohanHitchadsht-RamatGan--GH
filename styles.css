@@ -430,3 +430,7 @@ body[data-page="cover"] .jfoot { background: #fff; box-shadow: 0 -1px 0 var(--li
 .subi a.on { background: var(--pc, var(--bx)); color: #fff; box-shadow: var(--sh); } .subi a.on i { color: #fff; }
 .subnav .lvl button:hover { background: var(--sand); } .subnav .lvl button.on:hover { background: var(--bxd); } .subnav .lvl button:active { transform: translateY(1px); }
 @media (max-width: 1180px) { .miniw { position: static; order: -1; } .miniw .mini3d { height: 280px; } .subi a { padding: 6px 8px; font-size: 12px; } }
+
+/* גרסה 3.2: תא שאינו נשבר, ושבע נקודות ייחוס ברצועה */
+.tb td.nw{white-space:nowrap}
+.tb td small{display:block;color:var(--mid,#777);font-size:.78em;font-weight:400}

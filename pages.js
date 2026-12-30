@@ -87,7 +87,7 @@ export function renderAnswer(el, state) {
         <p>המניין <b>47</b> הוא תרחיש בלבד. הצמדות, מושע וחוקיות הדירות עוברים לשלב המשפטי.</p></section>
 
       <section><h2>3. חלופות המסה</h2>
-        <table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>רווח</th></tr></thead>
+        <table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>יתרה</th></tr></thead>
         <tbody>${refs.map((x) => altRow(x.name, x.p)).join('')}${state.saved.map((x) => altRow(x.name, x.params)).join('')}${rec ? altRow('מומלצת: ' + rec.name, rec.params, 'sum') : ''}</tbody></table>
         <p>ארבע הראשונות הן נקודות הייחוס מהתיק. היחסים נבחנים מול תקרה של ${n2(p.farCap)}, שהגדרתה המחייבת עדיין פתוחה.
         ${rec ? '' : '<span class="mid">טרם סומנה חלופה מומלצת. מסמנים אותה מתפריט הלוגו במחולל.</span>'}</p></section>
@@ -119,8 +119,8 @@ export function renderAnswer(el, state) {
         <h3>מה עולה מהחישוב</h3>
         <ul class="plain">
           <li>${pass.length ? `לפי ברוטו עילי עומדות בתקרה: <b>${pass.join(', ')}</b>.` : 'אף נקודת ייחוס אינה עומדת בתקרה לפי ברוטו עילי.'} אם התקרה חלה על הברוטו, הקיבולת היא כ־<b>${n0(r.capUnits)}</b> יחידות.</li>
-          <li>בבדיקת לחץ, הרווח הגבוה ביותר הוא <b dir="ltr">${pct(best.r.margin)}</b> ב${best.name}, מול יעד של ${Math.round(p.target * 100)}%. אף נקודת ייחוס אינה מגיעה ליעד.</li>
-          <li>${recName}: <b>${n0(r.totalUnits)}</b> יחידות, ${gOver ? 'חורגת מהתקרה לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}, רווח <span dir="ltr">${pct(r.margin)}</span>.</li>
+          <li>בתרחיש הריאלי ובבסיס השמאים, היתרה המותנית הגבוהה ביותר היא <b dir="ltr">${pct(best.r.margin)}</b> ב${best.name}, מול סף של 16%. זו יתרה לפני מס, לא רווח מאומת.</li>
+          <li>${recName}: <b>${n0(r.totalUnits)}</b> יחידות, ${gOver ? 'חורגת מהתקרה לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}, יתרה מותנית <span dir="ltr">${pct(r.margin)}</span>.</li>
           <li>התוצאות נשענות על ${c.fact || 0} עובדות, ${c.estimate} הערכות ו־${c.assumption} הנחות. <b>${openGates} מתוך ${GATES.length}</b> שערי ההחלטה עדיין פתוחים.</li>
         </ul>
         <h3>עמדת האדריכלית</h3>

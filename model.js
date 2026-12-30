@@ -1,6 +1,6 @@
 // מודל החישוב: ממסה לשטחים, ליחידות, לרח"ק ולכדאיות.
 // המסה היא הקלט, ומספר היחידות נגזר ממנה. הכלכלה מחושבת במנוע בגרסה 3.2 (ya.js), לפי תרחיש ובסיס עלויות.
-import { yaFromMass, COST_LINES, YA } from './ya.js';
+import { yaFromMass, COST_LINES, YA, priceFor } from './ya.js';
 
 const EPS = 1e-6;
 
@@ -63,6 +63,7 @@ export function compute(p) {
     stalls, basement, basementFloors, balconies,
     revenue, revResid: x.revR, revOther: x.revC, levy: x.c.levy, cost, finance: x.c.fin, profit, margin,
     equity: x.f.equity, irr: x.f.irrE, irrAfterTax: x.f.irrEAfterTax, npv: x.f.npvE, profitAfterTax: x.balAfterTax,
+    priceTh: priceFor(x, p.target),
     farLandGross: gross / YA.base.landGross, densityLandGross: totalUnits / (YA.base.landGross / 1000),
     costLines: COST_LINES.map(([k, n]) => [n, x.c[k]]).filter((l) => Math.abs(l[1]) > 0.5),
   };

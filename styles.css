@@ -454,3 +454,21 @@ body[data-page="cover"] .jfoot { background: #fff; box-shadow: 0 -1px 0 var(--li
 .lmxw { overflow-x: auto; max-width: 100%; } .mcol { min-width: 0; }
 .lvs > *, .lead { min-width: 0; max-width: 100%; }
 .lmx td.lo { white-space: normal; min-width: 4.5em; padding-inline: 6px; } .lmx td.lx, .lmx th { padding-inline: 5px; }
+
+/* צבע אינפורמטיבי בלבד (30.12.2026): בורדו לחוט המוביל ולניווט, רמזור למצב, גוון לנושא, עוצמה לכמות */
+.sh h1 b, .lead h3, .more h3, .altn, .rec th, .qs li::before, .nmat tr.grp th { color: var(--ink); }
+.lead h3, .more h3 { box-shadow: 0 1px 0 var(--ink); }
+.altc { box-shadow: var(--sh), inset 0 0 0 2px var(--ink); } .altd svg g { fill: var(--ink); } .altd svg line { stroke: var(--ink); }
+.pcol.out { box-shadow: var(--sh), inset 0 3px 0 var(--ink); }
+.cmp .barcell i { background: var(--sitec); } .mixl .barcell i, .sens .barcell i, .sens .barcell i.neg { background: var(--ink); }
+.mark { background: var(--wash); box-shadow: inset -4px 0 0 var(--ink); padding: 8px 12px; }
+.nb { box-shadow: var(--sh), inset 0 3px 0 var(--pc, #3d5a73); } .nb h3 { color: var(--pc, #3d5a73); box-shadow: 0 1px 0 var(--pc, #3d5a73); }
+.cmp .barcell i.nbar, .mapscr .mleg i.nbc, .nbtag, .nbchip { background: #3d5a73; } .ntabs > a.on:not(.glink) { background: #3d5a73; } .nmat thead a { color: #3d5a73; }
+.mblue { stroke: var(--sitec); } .mb { fill: var(--sitec); }
+/* החוט המוביל: מטרת האפליקציה, מטרת השלב, ושאלת המסך */
+.goal { font-size: 12.5px; line-height: 1.5; color: var(--mid); box-shadow: inset -3px 0 0 var(--bx); padding: 2px 12px 2px 0; margin-bottom: 10px; max-width: 1180px; }
+.goal b { color: var(--bx); font-weight: 700; margin-inline-end: 4px; } .goal i { font-style: normal; color: var(--bx); margin: 0 6px; font-weight: 700; }
+.lights.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lights.three .lc p + p { margin-top: 4px; } .lights.three .lc b { font-size: 24px; }
+.assume { margin-top: -6px; } .lmx + .mark, .lmxw + .mark { margin-top: 10px; }
+.tb td small { color: var(--soft); }
+@media (max-width: 760px) { .lights.three { grid-template-columns: 1fr; } }

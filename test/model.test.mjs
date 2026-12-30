@@ -68,16 +68,22 @@ assert.ok(mx[0][0].units > mx[0][2].units, 'מסחר מחליף גורע יחי�
 assert.ok(mx[1][2].gross > mx[1][0].gross, 'מסחר נוסף מגדיל ברוטו');
 console.log('התמהיל ומטריצת המסחר תקינים');
 
-// המסלול: שמונה שלבים ו-40 מסכים
+// המסלול: שמונה שלבים ו-41 מסכים
 const { STAGES, total, LEGACY } = await import('../journey.js');
 assert.equal(STAGES.length, 8);
-assert.equal(total(), 40);
+assert.equal(total(), 41);
 for (const [s, k] of Object.values(LEGACY)) assert.ok(STAGES[s - 1].screens[k - 1]);
 for (const st of STAGES) for (const x of st.screens) assert.ok(x.host || (x.title && x.lead && x.q && x.src && x.level), x.name);
 // הרמזור: סדר העדיפות, והכלל שאדום בקריטריון סף פוסל
 { const { ranked, lights } = await import('../lights.js'); const R = ranked({ rate: 'cham_pure', exist: 48 });
   assert.deepEqual(R.slice(0, 4).map((l) => l.id), ['190', '185', '175', '202']);
   assert.equal(lights('202', { rate: 'cham_pure', exist: 48 }).overall, 'r');
-  assert.ok(R.every((l) => l.cells.length === 8 && l.line.length > 5));
+  assert.ok(R.every((l) => l.cells.length === 9 && l.line.length > 5));
   console.log('הרמזור: 190, 185 ו־175 בתנאים, 202 והייחוסים באדום'); }
-console.log('המסלול שלם: 8 שלבים ו-40 מסכים');
+// הקצאה לציבור: היתרה כמעט אינה משתנה כשהיחידות נשמרות, ועומק המרתף עולה. מול סטודיו 8.2 של היזם.
+{ const { allocCase } = await import('../alloc.js'); const v = { rate: 'cham_pure', exist: 48 };
+  const a = allocCase('190', 0.15, 'units', v), b = allocCase('190', 0.28, 'units', v), d = allocCase('190', 0.15, 'depth', v);
+  near(a.net, 2817, 1, 'נטו ב-15%'); near(a.on, 0.1973, 0.0006, 'יתרה ב-15%'); near(a.lv, 4.56, 0.02, 'מרתף ב-15%'); near(a.farN, 8.96, 0.01, 'רח"ק נטו');
+  near(b.lv, 5.38, 0.02, 'מרתף ב-28%'); assert.equal(b.overall, 'r'); assert.ok(d.units < 190 && d.lv <= a.lv0 + 0.006);
+  console.log('הקצאה לציבור: תואמת את רגישות הקרקע של היזם ב-15% וב-28%'); }
+console.log('המסלול שלם: 8 שלבים ו-41 מסכים');

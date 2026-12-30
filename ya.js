@@ -5,7 +5,7 @@ import { YA } from './ya-data.js';
 export { YA };
 export const engine = globalThis.createYAEngine(YA);
 export const SCENARIOS = YA.shownScenarios.map((k) => [k, YA.scenarios[k].name, YA.scenarios[k].desc]);
-export const RATE_BASES = ['cham_pure', 'dev'].map((k) => [k, YA.rates[k].name, YA.rates[k].scope]);
+export const RATE_BASES = ['cham_pure', 'cham', 'dev'].map((k) => [k, YA.rates[k].name, YA.rates[k].scope]);
 export const DEFAULTS = { scen: YA.defaultScenario, rate: YA.defaultRate, exist: 48 };
 export const yaAlt = (id) => YA.alts.find((a) => a.id === String(id));
 
@@ -37,3 +37,9 @@ export const COST_LINES = [
   ['tenTax', 'חשיפת מס של דיירים'], ['init', 'ייזום'], ['soft', 'תכנון, ניהול וביטוח'], ['fees', 'אגרות וחיבורים'],
   ['sell', 'שיווק ומשפטיות'], ['extra', 'עלות נוספת'], ['fin', 'מימון וערבויות'],
 ];
+
+// מחיר המכירה שמביא את היתרה על העלות לשיעור t. אומץ מהמודל של היזם: t=0 הוא מחיר האיזון.
+export const priceFor = (x, t) => engine.solve(x, 'price', t).v;
+// קומות מרתף: שטח המרתף חלקי השטח נטו, ב־62% כיסוי, כמו במנוע ובספר הפרויקט
+export const BSMT_COVER = 0.62;
+export const bsmtLevels = (x, net = x.p.landNet) => x.basement / (net * BSMT_COVER);

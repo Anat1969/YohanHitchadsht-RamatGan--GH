@@ -17,7 +17,7 @@ const pct = (v) => (v * 100).toFixed(1) + '%';
 const mil = (v) => (v / 1e6).toFixed(1);
 const USES = [
   ['dev', 'מגורים יזם', '#1b1b1b'], ['ret', 'מגורים תמורה', '#8d8d8d'],
-  ['com', 'מסחר', '#c98a2b'], ['pub', 'ציבורי', '#2f6f9f'],
+  ['com', 'מסחר', '#6a4c93'], ['pub', 'ציבורי', '#2f6f9f'],
 ];
 const COLOR = Object.fromEntries(USES.map((u) => [u[0], u[2]]));
 
@@ -118,6 +118,10 @@ function renderControls() {
     lot: `<div class="row chipsrow"><span class="lab">${lv('lotNet')}שטח מגרש לחישוב, מ"ר</span>
         <div class="chips">${[[3009, 'מערכת עירונית'], [3058, 'נטו משוער'], [3314, 'רשום']].map(([v, t]) =>
           `<button data-set="lotNet" data-v="${v}" class="${p.lotNet === v ? 'on' : ''}" title="${t}">${n0(v)}<small>${t}</small></button>`).join('')}</div></div>`
+      + `<div class="row chipsrow"><span class="lab">קרקע לציבור, מהשטח הרשום</span>
+        <div class="chips">${[[2817, '15%'], [2651, '20%'], [2386, '28%']].map(([v, t]) =>
+          `<button data-set="lotNet" data-v="${v}" class="${p.lotNet === v ? 'on' : ''}" title="נשארים ${n0(v)} מ&quot;ר לבנייה">${t}<small>${n0(v)} מ"ר</small></button>`).join('')}</div></div>
+        <p class="hint">היום מוקצית רצועת הדרך בלבד, 7.7%. השכנים הקצו 15.5% עד 59.4%. ההשלכות: מסך 5.6.</p>`
       + `<div class="row chipsrow"><span class="lab">${lv('existingUnits')}דירות קיימות</span>
         <div class="chips two">${[[47, 'אם השטר בקריניצי 47 יאומת'], [48, 'ברירת המחדל, עד אימות']].map(([v, t]) =>
           `<button data-set="existingUnits" data-v="${v}" class="${p.existingUnits === v ? 'on' : ''}" title="${t}">${v}<small>${t}</small></button>`).join('')}</div></div>`
@@ -320,6 +324,7 @@ function renderResults(p, r) {
       <div class="div"><i style="${mg < 0 ? 'inset-inline-end:50%' : 'inset-inline-start:50%'};width:${half}%"></i><em style="inset-inline-start:${50 + (p.target / 0.2) * 50}%"></em><u></u></div>
     </div>
     <p class="rc">הכנסות ${mil(r.revenue)} מ׳ ש"ח, עלות ${mil(r.cost)} מ׳ ש"ח, לפי ${YA.rates[p.rate].name}. תשואה על ההון ${r.irr == null || r.irr < 0 ? 'שלילית' : pct(r.irr)}.</p>
+    <p class="rc">מחיר המכירה שמביא לסף: <b>${n0(Math.round(r.priceTh / 10) * 10)}</b> ש"ח למ"ר, מול ${n0(p.price)} בתרחיש. מרתף: <b>${r.basementFloors.toFixed(1)}</b> קומות${r.basementFloors > 4.005 ? ', מעל ארבע' : ''}.</p>
     <p class="rc">על אותו בסיס של השכנים, ברוטו לשטח הרשום: רח"ק <b>${n2(r.farLandGross)}</b> ו־<b>${r.densityLandGross.toFixed(1)}</b> יח"ד לדונם. השכנים: 7.40 עד 7.89, ו־50.2 עד 58.4.</p>
     <p class="cert">המספרים האלה נשענים על <b>${c.fact} עובדות</b>, ${c.estimate} הערכות, ${c.assumption} הנחות ו־${c.open} שאלות פתוחות. <a href="#/gates">מה סוגר אותן</a></p>`;
 }
@@ -334,8 +339,9 @@ function renderInsight(p, r) {
   else { t = `${u} חורגות מהתקרה בשתי ההגדרות`; cls = 'bad'; }
   const L = state.presetId ? lights(state.presetId, { rate: p.rate, exist: p.existingUnits === 47 ? 47 : 48 }) : null;
   if (L) { t = `<i class="lt ${L.overall}"></i>${u}: ${L.line}`; cls = ''; }
+  const assume = L ? ' <b>הרמזור:</b> תרחיש ריאלי ואומדן השמאים, סף 16% ורצועה צהובה של 2 נקודות. ההנחות והנימוקים במסך 5.5.' : '';
   $('insight').innerHTML = t; $('insight').className = cls;
-  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. יתרה מותנית <b>${pct(r.margin)}</b> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף ${Math.round(p.target * 100)}%.` + docsLine(STAGE_META[4].docs, STAGE_META[4].upd).replace(/^<p class="docsl">|<\/p>$/g, ' ') + ``;
+  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. יתרה מותנית <b>${pct(r.margin)}</b> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף ${Math.round(p.target * 100)}%.` + assume + ` <b>נשען על</b> ${STAGE_META[4].docs.length} מסמכים, עדכון אחרון ${STAGE_META[4].upd}. הפירוט במסך 1.4.`;
 }
 
 // ---------- רצועת השוואה ----------

@@ -2,8 +2,9 @@
 import { compute, mixBreak, commerceMatrix } from './model.js';
 import { YA, engine, yaCalc, SCENARIOS, RATE_BASES } from './ya.js';
 import { COL } from './colors.js';
-import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, STAGE_META, NB_DOCS, docsLine, CHANGELOG, BOOK_NEWS } from './data.js';
-import { CRITERIA, ranked, allLights, LIGHT_NAME, VERDICT, COMMON_GAP } from './lights.js';
+import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, STAGE_META, NB_DOCS, docsLine, CHANGELOG, BOOK_NEWS, APP_GOAL, STAGE_GOALS, EST_NOTES, ADOPTED } from './data.js';
+import { CRITERIA, ASSUMPTIONS, ranked, allLights, LIGHT_NAME, VERDICT, COMMON_GAP } from './lights.js';
+import { allocTable, allocCase, ALLOC, ALLOC_RULES, TODAY } from './alloc.js';
 import { siteMap, timeline, barriersHtml, altRow } from './pages.js';
 
 const TOL = 0.005;
@@ -85,12 +86,48 @@ export function bottomLine(v) {
 export function lightsHtml(v, compact = false) {
   const R = ranked(v), A = allLights(v);
   const cards = `<div class="lights">${R.map((l, i) => `<div class="lc ${l.overall}"><span class="lr">${i + 1}</span><b>${l.id}</b><em>${VERDICT[l.overall]}</em><p>${l.line.replace(/^[^:.]+[:.]\s*/, '')}</p></div>`).join('')}</div>`;
-  if (compact) return cards;
+  if (compact) return cards + `<p class="small assume"><b>הנחות המוצא:</b> תרחיש ריאלי, אומדן לשכת השמאים, ${v.exist} דירות קיימות. סף של 16% עם רצועה צהובה של 2 נקודות. אדום בצפיפות, ברח"ק או ביתרה הריאלית פוסל. הספים שלי, והנימוק לכל אחד במסך <a href="#/5/5">5.5</a>.</p>`;
   return `${cards}
     <div class="lmxw"><table class="tb lmx"><thead><tr><th>חלופה</th>${CRITERIA.map((k) => `<th title="${k.what}. ${k.rule}.">${k.name}${k.gate ? '<small>סף</small>' : ''}</th>`).join('')}<th>עדיפות</th></tr></thead><tbody>
       ${R.map((l) => `<tr><th>${l.id}<small>${l.a.floors.join(' + ')} ק׳</small></th>${l.cells.map((k) => `<td class="lx ${k.light}" title="${k.what}">${k.text}</td>`).join('')}<td class="lx ${l.overall} lo">${R.findIndex((q) => q.id === l.id) + 1}. ${VERDICT[l.overall]}</td></tr>`).join('')}</tbody></table></div>
     <p class="mark">${COMMON_GAP}</p>
-    <p class="small">תרחיש ריאלי, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ${toGen} · ירוק: עומד. צהוב: גבולי. אדום: נופל. העמודות המסומנות "סף" פוסלות חלופה כשהן אדומות.</p>`;
+    <p class="small">תרחיש ריאלי, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ${toGen} · ירוק: עומד. צהוב: גבולי. אדום: נופל. העמודות המסומנות "סף" פוסלות חלופה כשהן אדומות.</p>
+    <h3>הנחות המוצא של הרמזור, ולמה</h3>
+    ${tb(['מה קבעתי', 'הכלל', 'למה'], [...ASSUMPTIONS, ...CRITERIA.map((k) => [`${k.name}${k.gate ? '<small>קריטריון סף</small>' : ''}`, `${k.what}. ${k.rule}`, `${k.why}<small>${k.src}</small>`])])}`;
+}
+
+// ---------- מסך 5.6: הקצאת קרקע לציבור, 15% עד 28% ----------
+const pc0 = (v) => Math.round(v * 100) + '%', pc1b = (v) => (v * 100).toFixed(1) + '%';
+function allocLine(id, v) {
+  const u = ALLOC.map((p) => allocCase(id, p, 'units', v)), d = ALLOC.map((p) => allocCase(id, p, 'depth', v));
+  const ok = u.filter((c) => c.overall !== 'r'), top = ok[ok.length - 1], bad = u.find((c) => c.overall === 'r');
+  if (!top) return `ב־${id}, <b>אף שיעור הקצאה אינו עובר</b> בלי לוותר על דירות`;
+  return `ב־${id} אפשר להקצות <b>עד ${pc0(top.pct)} בלי לאבד דירה</b>, במחיר של ${top.lv.toFixed(1)} קומות מרתף במקום ${top.lv0.toFixed(1)}`;
+}
+function publicScreen() {
+  const lead = (c) => ranked(view(c)).filter((l) => !l.a.hist)[0].id;
+  return {
+    name: 'קרקע לציבור', mini: (c) => { const id = lead(c); return { focus: 'site', params: PRESETS.find((x) => x.id === id).params, label: `${id} יחידות` }; },
+    q: 'מה קורה לחלופה המובילה כשמקצים 15% עד 28% מהקרקע לציבור?',
+    title: (c) => 'השורה התחתונה: ' + allocLine(lead(c), view(c)),
+    lead: (c) => { const v = view(c), id = lead(c), rows = allocTable(id, v), cell = (l, t) => `<td class="lx ${l}">${t}</td>`;
+      const cards = ALLOC.map((p) => { const a = allocCase(id, p, 'units', v), b = allocCase(id, p, 'depth', v), best = 'gyr'.indexOf(a.overall) <= 'gyr'.indexOf(b.overall) ? a : b;
+        return `<div class="lc ${best.overall}"><b>${pc0(p)}</b><em>${best.overall === 'r' ? 'לא בלי שינוי בבינוי' : best.overall === 'g' ? 'אפשרי' : 'אפשרי בתנאים'}</em>
+          <p>שומרים על ${a.units} דירות: ${a.lv.toFixed(1)} קומות מרתף ותכסית ${pc0(a.cover)}.</p><p>שומרים על עומק המרתף: ${b.units} דירות, ${b.lost} פחות, ויתרה של ${pc1b(b.on)}.</p></div>`; }).join('');
+      return `<div class="lights three">${cards}</div>
+        <div class="lmxw"><table class="tb lmx"><thead><tr><th>לציבור</th><th>מה שומרים</th><th>נשאר לבנייה</th><th>דירות</th><th>קומות במגדל</th><th>לציבור</th><th>מרתף</th><th>תכסית</th><th>יתרה</th><th>סיכום</th></tr></thead><tbody>
+          ${rows.map((r, i) => `<tr><th>${i ? pc0(r.pct) : pc1b(r.pct) + '<small>היום</small>'}</th><td>${i ? (r.mode === 'units' ? 'את הדירות' : 'את עומק המרתף') : 'רצועת הדרך בלבד'}</td><td class="num">${n0(r.net)} מ"ר</td><td class="num">${r.units}${r.lost ? `<small>${r.lost} פחות</small>` : ''}</td><td class="num">${r.floors}</td>
+            ${cell(r.L.pub, pc0(r.pct))}${cell(r.L.bsmt, r.lv.toFixed(1))}${cell(r.L.cover, pc0(r.cover))}${cell(r.L.econ, pc1b(r.on))}<td class="lx ${r.overall} lo">${r.overall === 'g' ? 'אפשרי' : r.overall === 'y' ? 'בתנאים' : 'לא'}</td></tr>`).join('')}</tbody></table></div>
+        <p class="mark"><b>מה למדנו:</b> ההקצאה כמעט אינה משנה את היתרה, כל עוד מספר הדירות נשמר. המחיר שלה פיזי: פחות קרקע לאותה מסה ולאותו מרתף. לכן מה שמכריע הוא עומק המרתף ותקן החניה, ולא הכלכלה.</p>
+        <h3>הנחות המוצא של הרמזור כאן, ולמה</h3>${tb(['קריטריון', 'הכלל', 'למה'], ALLOC_RULES)}
+        <p class="small">חלופה ${id}, תרחיש ריאלי, עלויות לפי <b>${YA.rates[v.rate].name}</b>, <b>${v.exist}</b> דירות קיימות. ההקצאה מחושבת מהשטח הרשום, 3,314 מ"ר, כמו אצל השכנים. ${toGen}</p>`; },
+    more: (c) => { const v = view(c), ids = ranked(v).filter((l) => !l.a.hist).map((l) => l.id);
+      return `<h3>אותה בדיקה, בכל החלופות שאינן ייחוס</h3>${tb(['חלופה', ...ALLOC.flatMap((p) => [`${pc0(p)}, שומרים דירות`, `${pc0(p)}, שומרים מרתף`])], ids.map((id) => [id, ...ALLOC.flatMap((p) => ['units', 'depth'].map((m) => { const r = allocCase(id, p, m, v); return `${dot(r.overall)}${m === 'units' ? r.lv.toFixed(1) + ' קומות מרתף' : r.units + ' דירות, ' + pc1b(r.on)}`; }))]))}
+        <h3>מה החישוב מניח, ומה הוא אינו בודק</h3>${list(['המסה אינה מצטמצמת מעצמה כשהקרקע קטנה. זו ההנחה של המנוע, והיא דורשת סקיצה: עומק המגרש כ־34 מטר בלבד.', 'כיסוי המרתף נשאר 62% מהשטח שנותר, ושטח המרתף למקום חניה נשאר 40 מ"ר. שניהם לא אומתו.', 'החישוב אינו מתמחר את בניית השטח הציבורי על הקרקע המוקצית, ואינו בודק אם הקרקע רציפה ושמישה.', 'מיקום ההקצאה לא נקבע. הקצאה בחזית מקצרת את המסחר, והקצאה בעורף מצמצמת את המרתף.', 'תקן חניה נמוך יותר, 0.8 מקום לדירה, מחזיר את המרתף לארבע קומות, אבל מוריד את היתרה. זה אותו ויכוח כמו בעמודת החניה ברמזור.'])}
+        <h3>מה קיבלו השכנים</h3>${tb(['תכנית', 'קרקע לציבור', 'צפיפות, יח"ד לדונם'], [['קריניצי ונחלת יוסף, רג/1875', '15.5%', '57.6'], ['קריניצי 52–54 והזיתים 16', '28.0%', '50.2'], ['הרצל וקריניצי, רג/1881', '59.4%', '58.4']])}`; },
+    src: 'רגישות לגריעת קרקע מסטודיו התכנון של היזם, גרסה 8.2, מיום 29.12.2026, שחושבה כאן מחדש במנוע 3.2. הטווח של 15% עד 28% מהבחינה האדריכלית, ספר הפרויקט עמ׳ 13. שתי הדרכים והספים הם שלי.', level: 'הנחה',
+    docs: ['ya', 'studio', 'book', 'nb'], upd: '30.12.2026',
+  };
 }
 function sevenScreen() {
   return {
@@ -109,8 +146,9 @@ function sevenScreen() {
         <p class="small">רח"ק וצפיפות על אותו בסיס של השכנים: ברוטו עילי ויחידות, חלקי השטח הרשום, 3,314 מ"ר.</p>`;
       const sc = tb(['יתרה על העלות', ...SCENARIOS.map(([, n]) => n)], F.flatMap((id) => RATE_BASES.map(([rk, rn]) => [`${id}<small>${rn}</small>`, ...SCENARIOS.map(([k]) => { const o = yaCalc(id, { ...v, scen: k, rate: rk }).onCost; return `<span class="${o < 0 ? 'bad' : o >= YA.base.target ? 'ok' : ''}">${bal(o)}</span>`; })])));
       const ex = tb(['דירות קיימות', ...F], [47, 48].map((e) => [String(e), ...F.map((id) => bal(yaCalc(id, { ...v, exist: e }).onCost))]), 'half');
-      return `<h3>איך הרמזור נקבע</h3>${tb(['קריטריון', 'מה נבדק', 'הכלל', 'מקור'], CRITERIA.map((k) => [`${k.name}${k.gate ? '<small>קריטריון סף</small>' : ''}`, k.what, k.rule, k.src]))}
-        <p class="small">אדום בקריטריון סף פוסל את החלופה. בלי אדום כזה: ירוק אם אין אדום ויש לכל היותר צהוב אחד, אחרת צהוב. הספים הם הנחות עבודה, לא תקן.</p>
+      const R = allLights(v), nis = (x) => n0(Math.round(x / 10) * 10);
+      return `<h3>מרווח הביטחון במחיר המכירה</h3>${tb(['חלופה', 'מחיר לסף של 16%', 'מחיר לאיזון', 'המרווח מהמחיר בתרחיש'], R.map((l) => [l.id, `${nis(l.pTh)} ש"ח למ"ר`, `${nis(l.pBe)} ש"ח למ"ר`, `<span class="${l.cushion >= 0 ? '' : 'bad'}" dir="ltr">${(l.cushion * 100).toFixed(1)}%</span>`]))}
+        <p class="small">המחיר בתרחיש הריאלי: 40,000 ש"ח למ"ר, כולל מע"מ. המרווח אומר בכמה המחיר יכול לרדת לפני שהיתרה יורדת מהסף. החישוב אומץ מהמודל האינטראקטיבי של היזם.</p>
         <h3>הנתונים של שבע החלופות</h3>${data}
         <h3>אותן חלופות, בחמישה תרחישים ובשני בסיסי עלויות</h3>${sc}
         <p class="mark">${YA.scopeNote}</p>
@@ -119,7 +157,9 @@ function sevenScreen() {
         <h3>פריטי עלות שאין להם סכום</h3>${list(YA.missingCosts)}
         <h3>שאלות פתוחות, ומי עונה</h3>${tb(['מי', 'מה'], YA.questions.map((q) => [q.role, q.text]))}
         <h3>מה למדנו מהשכנים</h3>${list(YA.nbLesson)}
-        <h3>מה התחדש בספר הפרויקט</h3>${tb(['נושא', 'מה נאמר', 'איפה', 'מעמד'], BOOK_NEWS)}`; },
+        <h3>מה התחדש בספר הפרויקט</h3>${tb(['נושא', 'מה נאמר', 'איפה', 'מעמד'], BOOK_NEWS)}
+        <h3>מה אומר אומדן לשכת השמאים, יוני 2026</h3>${tb(['נושא', 'מה נמצא', 'מעמד'], EST_NOTES)}
+        <h3>מה אומץ מהמודלים של היזם</h3>${tb(['פיצ׳ר', 'מאיפה', 'מה נעשה'], ADOPTED)}`; },
     src: 'מנוע החישוב בגרסה 3.2 וקובץ הפרויקט מיום 27.12.2026, וספר הפרויקט מאותו יום. התוצאות זהות ל־140 מקרי הייחוס שנמסרו. הרמזור הוא כלי סינון שספיו הנחות. יתרה מותנית לפני מס: לא רווח מאומת, לא שומה ולא זכות.', level: 'הנחה',
   };
 }
@@ -290,7 +330,7 @@ export const STAGES = [
       more: () => tb(['נקודת ייחוס', 'חניות', 'מרתף, מ"ר'], K.alternatives.alternatives.map((a) => [a.name, n0(a.stalls), n0(a.basement)]), 'half'),
       src: 'החלופה שבמחולל כרגע. יחס החניה הוא אומדן, לא תקן.', level: 'הנחה' },
   ] },
-  { name: 'חלופות', family: 'alt', screens: [altScreen(0), altScreen(1), altScreen(2), { name: 'המחולל', host: 'gen' }, sevenScreen()] },
+  { name: 'חלופות', family: 'alt', screens: [altScreen(0), altScreen(1), altScreen(2), { name: 'המחולל', host: 'gen' }, sevenScreen(), publicScreen()] },
   { name: 'בחירה', screens: [
     { name: 'השוואה', q: 'איך החלופות נראות זו לצד זו?', title: (c) => { const T = YA.base.target, n = PRESETS.filter((x) => compute(x.params).margin >= T).length, nc = YA.alts.filter((a) => yaCalc(a.id, { ...view(c), scen: 'cons' }).onCost >= T).length;
         return `<b>${n} מתוך ${PRESETS.length}</b> חלופות עוברות את סף ה־${Math.round(T * 100)}% בתרחיש הריאלי, ו<b>${nc ? nc : 'אף אחת'}</b> בשמרני`; },
@@ -301,7 +341,7 @@ export const STAGES = [
     { name: 'רגישות', q: 'מה מזיז את היתרה, ובכמה?', mini: () => ({ focus: 'site', params: PRESETS.find((x) => x.id === '185').params, label: '185 יחידות' }),
       title: (c) => { const L = leverRows('185', view(c)), w = L[L.length - 1]; return `ב־185 יחידות, <b>${w.name}</b> לבדו מוריד את היתרה ב־${Math.abs(w.d).toFixed(1)} נקודות`; },
       lead: (c) => { const v = view(c), L = leverRows('185', v).filter((l) => l.dir === 'down'), mx = Math.max(...L.map((l) => Math.abs(l.d)));
-        return `<table class="tb sens"><tbody>${L.map((l) => `<tr><th>${l.name}<small>${l.cat}</small></th><td class="num bad" dir="ltr">${l.d.toFixed(1)}</td><td class="barcell"><i class="neg" style="width:${(Math.abs(l.d) / mx) * 100}%"></i></td><td>${l.who}</td></tr>`).join('')}</tbody></table>
+        return `<table class="tb sens"><tbody>${L.map((l) => `<tr><th>${l.name}<small>${l.cat}</small></th><td class="num" dir="ltr">${l.d.toFixed(1)}</td><td class="barcell"><i class="neg" style="width:${(Math.abs(l.d) / mx) * 100}%;opacity:${(0.25 + 0.75 * Math.abs(l.d) / mx).toFixed(2)}"></i></td><td>${l.who}</td></tr>`).join('')}</tbody></table>
           <p class="small">שינוי ביתרה על העלות, בנקודות אחוז, בחלופת 185. בסיס: <b>${bal(yaCalc('185', v).onCost)}</b>, תרחיש ${YA.scenarios[v.scen].name.toLowerCase()}, ${YA.rates[v.rate].name}, ${v.exist} דירות קיימות.</p>`; },
       more: (c) => { const v = view(c), L = leverRows('185', v).filter((l) => l.dir === 'up');
         return `<h3>מה יכול לשפר, ומה נדרש כדי להישען על זה</h3>` + tb(['מנוף', 'נקודות אחוז', 'מעמד', 'מי מאשר'], L.map((l) => [`${l.name}<small>${l.desc}</small>`, `<span dir="ltr" class="${l.d < 0 ? 'bad' : ''}">${l.d > 0 ? '+' : ''}${l.d.toFixed(1)}</span>`, l.cert, l.who]))
@@ -317,7 +357,11 @@ export const STAGES = [
       more: () => `<h3>מה צריך לאמת לפני שנשענים על ההמלצה</h3>${list(K.neighbors.recommendation.conditions)}<p class="mark">${K.neighbors.recommendation.not}</p>`,
       src: 'ניתוח ההשוואה לשלוש התכניות הסמוכות ולרג/1. זו הערכה, לא זכות ולא חוות דעת.', level: 'הערכה' },
     { name: 'ההמלצה', q: 'איזו חלופה לקדם לבדיקה, ולמה?', title: (c) => (c.state.recommended ? `החלופה המומלצת: <b>${esc(c.state.recommended.name)}</b>` : 'ההמלצה היא שלך, <b>וטרם סומנה חלופה</b>'),
-      lead: (c) => `<h3>השורה התחתונה המחושבת</h3><p class="bl">${bottomLine(view(c))}.</p>${lightsHtml(view(c), true)}<p class="small">הרמזור המלא והכללים שלו במסך <a href="#/5/5">5.5</a>. זו מסקנה מחושבת, לא המלצה.</p>
+      lead: (c) => `<h3>שלוש החלטות, ומה מצבן</h3><div class="lights three">
+          <div class="lc g"><b>להמשיך</b><em>כן, בבדיקה מדורגת</em><p>יש חלופה שעוברת את הסף בתרחיש הריאלי ונמצאת בטווח השכנים. מספיק כדי להצדיק סקיצה ופגישה מקדמית.</p></div>
+          <div class="lc y"><b>להתחייב</b><em>להמתין</em><p>${GATES.filter((_, i) => !c.state.gates[i]).length} מתוך ${GATES.length} שערי ההחלטה עוד פתוחים, ואף חלופה אינה ירוקה. לא להתחייב כספית לפני תשובת העירייה וסקיצת המרתף.</p></div>
+          <div class="lc"><b>לעצור</b><em>אין סיבה</em><p>היתרה הריאלית חיובית בכל החלופות המובילות. רק בתרחיש הקיצון כולן שליליות.</p></div></div>
+        <h3>השורה התחתונה המחושבת</h3><p class="bl">${bottomLine(view(c))}.</p>${lightsHtml(view(c), true)}<p class="small">זו מסקנה מחושבת, לא המלצה.</p>
         <div class="two"><div><h3>החלופה</h3>${c.state.recommended ? `<table class="tb"><tbody>${altRow(esc(c.state.recommended.name), c.state.recommended.params, 'sum')}</tbody></table>` : '<p class="mid">בוחרים חלופה במחולל ומסמנים אותה כאן.</p>'}
           <p><button class="go sm" data-rec="1">סימון החלופה שבמחולל כמומלצת</button></p></div>
         <div><h3>עמדת האדריכלית</h3><textarea data-notes="1" maxlength="4000" placeholder="איזו חלופה אפשר לקדם לבדיקה ומדוע, ומה חסר. הטקסט נשמר ונכנס לתיק התשובה.">${esc(c.state.notes || '')}</textarea></div></div>`,
@@ -347,8 +391,8 @@ export const STAGES = [
 for (const k of [5, 6, 7]) Object.assign(STAGES[2].screens[k - 1], { docs: ['nb', 'ya', 'book'], upd: '30.12.2026' });
 Object.assign(STAGES[5].screens[3], { docs: ['nb', 'dossier'], upd: '23.12.2026' });
 { const src = STAGES[0].screens[3], old = src.more;
-  src.docs = ['dossier', 'tabu', 'nb', 'ya', 'book', 'handoff']; src.upd = '30.12.2026';
-  src.more = (c) => (old ? old(c) : '') + `<h3>המסמכים שהתקבלו ב־29.12.2026</h3>${tb(['מסמך', 'תאריך', 'מה נקרא'], [['ספר הפרויקט, לקט אדריכלי', '27.12.2026', '20 עמודים: מדיניות, שכנים, חלופות, שטחים, חניה, תרחישים ומנופים'], ['חבילת נתונים ומנוע חישוב', '27.12.2026', 'קובץ הפרויקט, המנוע ו־140 תוצאות ייחוס. נבדק אחד לאחד'], ['מסמך ההעברה המקצועי', '28.12.2026', 'שני עמודים: מה לעדכן, שאלות פתוחות ובקרת התאמה'], ['המודל האינטראקטיבי של היזם', '28.12.2026', 'לא נקרא. האפליקציה נשענת על המנוע ועל הנתונים שלו']])}
+  src.docs = ['dossier', 'tabu', 'nb', 'ya', 'book', 'handoff', 'studio', 'ymodel', 'est']; src.upd = '30.12.2026';
+  src.more = (c) => (old ? old(c) : '') + `<h3>המסמכים שהתקבלו ב־29.12.2026 וב־30.12.2026</h3>${tb(['מסמך', 'תאריך', 'מה נקרא'], [['ספר הפרויקט, לקט אדריכלי', '27.12.2026', '20 עמודים: מדיניות, שכנים, חלופות, שטחים, חניה, תרחישים ומנופים'], ['חבילת נתונים ומנוע חישוב', '27.12.2026', 'קובץ הפרויקט, המנוע ו־140 תוצאות ייחוס. נבדק אחד לאחד'], ['מסמך ההעברה המקצועי', '28.12.2026', 'שני עמודים: מה לעדכן, שאלות פתוחות ובקרת התאמה'], ['המודל האינטראקטיבי של היזם', '28.12.2026', 'נקרא 30.12.2026: שמונה לשוניות. אומצו ממנו מחיר לסף וההחלטה בשלוש רמות'], ['סטודיו התכנון של היזם, גרסה 8.2', '29.12.2026', 'נקרא 30.12.2026: שבע לשוניות. אומצו רגישות לגריעת קרקע, קומות מרתף ובסיס עלויות שלישי'], ['אומדן עלויות בנייה, לשכת שמאי המקרקעין', 'יוני 2026', 'נקרא 30.12.2026: התעריף לרמת גן וגבעתיים, ומה שאינו כלול בו'], ['גיליון התחשיב של היזם', 'ללא תאריך, התקבל 30.12.2026', 'נקרא. גרסה מוקדמת: 47 דירות קיימות, חלופות 155, 174 ו־202, בלי מסחר. האפליקציה אינה נשענת עליו ואינה מציגה אותו']])}
     <h3>יומן השדרוגים</h3>${tb(['תאריך', 'מה השתנה', 'על מה נשען'], CHANGELOG)}`; }
 
 export const LEGACY = { '': [1, 1], open: [1, 2], gen: [5, 4], site: [2, 1], gates: [7, 1], answer: [8, 1] };
@@ -397,7 +441,8 @@ export function renderScreen(el, s, k, ctx) {
   el.dataset.family = x.family || st.family || ''; el.className = 'page scr';
   if (!K) { el.innerHTML = '<p class="mid">טוען את מודל הידע.</p>'; return null; }
   const more = x.more ? x.more(ctx) : '', mini = (x.mini && x.mini(ctx)) || (s >= 4 ? { focus: 'site', alts: true } : { focus: 'site' }); // המודל תמיד ליד הטקסט
-  el.innerHTML = withMini(mini, sec(1, `<header class="sh"><div class="chip"><b>${s}.${k}</b><span>${st.name}</span></div><div><h1>${x.title(ctx)}</h1><p class="q">${x.q}</p></div></header>`)
+  el.innerHTML = withMini(mini, sec(1, `<p class="goal"><b>המטרה</b> ${APP_GOAL} <i>›</i> <b>שלב ${s}, ${st.name}</b> ${STAGE_GOALS[s - 1][0]}. ${STAGE_GOALS[s - 1][1]} <i>›</i> <b>המסך</b> ${x.q}</p>
+      <header class="sh"><div class="chip"><b>${s}.${k}</b><span>${st.name}</span></div><div><h1>${x.title(ctx)}</h1></div></header>`)
     + sec(2, `<div class="lead">${x.lead(ctx)}</div>`) + sec(3, more ? `<div class="more">${more}</div>` : ''))
     + `<p class="srcl">${mk(x.level)}<b>${x.level}.</b> ${x.src}</p>` + docsLine(x.docs || STAGE_META[s - 1].docs, x.upd || STAGE_META[s - 1].upd);
   return mini;

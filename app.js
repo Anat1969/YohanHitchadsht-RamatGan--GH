@@ -1,6 +1,8 @@
 import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX, DEFAULT_PRESET, presetById, makePreset } from './data.js';
 import { YA, SCENARIOS, RATE_BASES, DEFAULTS, scenFields } from './ya.js';
+import { lights, VERDICT } from './lights.js';
+import { docsLine, STAGE_META } from './data.js';
 import { renderAnswer } from './pages.js';
 import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, renderSub, stageItems, neighborItems } from './journey.js';
 import { pull, push } from './cloud.js';
@@ -330,8 +332,10 @@ function renderInsight(p, r) {
   else if (!gOver) { t = `${u} עומדות בתקרה, בשתי ההגדרות`; cls = 'ok'; }
   else if (!sOver) { t = `${u}: עומדות לפי סחיר, חורגות לפי ברוטו`; cls = 'bad'; }
   else { t = `${u} חורגות מהתקרה בשתי ההגדרות`; cls = 'bad'; }
+  const L = state.presetId ? lights(state.presetId, { rate: p.rate, exist: p.existingUnits === 47 ? 47 : 48 }) : null;
+  if (L) { t = `<i class="lt ${L.overall}"></i>${u}: ${L.line}`; cls = ''; }
   $('insight').innerHTML = t; $('insight').className = cls;
-  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. יתרה מותנית <b>${pct(r.margin)}</b> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף ${Math.round(p.target * 100)}%.`;
+  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. יתרה מותנית <b>${pct(r.margin)}</b> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף ${Math.round(p.target * 100)}%.` + docsLine(STAGE_META[4].docs, STAGE_META[4].upd).replace(/^<p class="docsl">|<\/p>$/g, ' ') + ``;
 }
 
 // ---------- רצועת השוואה ----------
@@ -345,10 +349,10 @@ function renderStrip() {
   const cards = [...PRESETS.map((x) => ({ ...x, ref: true })), ...state.saved];
   $('strip').classList.toggle('dense', cards.length > 4); $('strip').classList.toggle('dense7', cards.length > 6);
   $('strip').innerHTML = cards.map((c, i) => {
-    const r = compute(c.params), on = JSON.stringify(c.params) === cur;
-    return `<button class="card ${on ? 'on' : ''}" data-i="${i}">
+    const r = compute(c.params), on = JSON.stringify(c.params) === cur, L = c.ref ? lights(c.id, { rate: state.params.rate, exist: state.params.existingUnits === 47 ? 47 : 48 }) : null;
+    return `<button class="card ${on ? 'on' : ''} ${L ? 'lt-' + L.overall : ''}" data-i="${i}" title="${L ? L.line : ''}">
       ${mini(c.params)}
-      <span class="cn"><b>${c.ref ? 'ייחוס ' + c.name : 'חלופה ' + (i - PRESETS.length + 1)}</b><small>${c.ref ? c.shape : c.name}</small></span>
+      <span class="cn"><b>${L ? `<i class="lt ${L.overall}"></i>` : ''}${c.ref ? 'ייחוס ' + c.name : 'חלופה ' + (i - PRESETS.length + 1)}</b><small>${c.ref ? c.shape : c.name}</small></span>
       <span class="cu"><b>${n0(r.totalUnits)}</b><small>יח"ד</small></span>
       <span class="cr" title="יחס סחיר ויחס ברוטו עילי למגרש"><i class="${r.ratioSell > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioSell)}</i><i class="${r.ratioGross > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioGross)}</i></span>
       <span class="cp ${r.margin < 0 ? 'bad' : ''}"><b>${pct(r.margin)}</b><small>יתרה</small></span>

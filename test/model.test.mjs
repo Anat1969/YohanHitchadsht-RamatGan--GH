@@ -74,4 +74,10 @@ assert.equal(STAGES.length, 8);
 assert.equal(total(), 40);
 for (const [s, k] of Object.values(LEGACY)) assert.ok(STAGES[s - 1].screens[k - 1]);
 for (const st of STAGES) for (const x of st.screens) assert.ok(x.host || (x.title && x.lead && x.q && x.src && x.level), x.name);
+// הרמזור: סדר העדיפות, והכלל שאדום בקריטריון סף פוסל
+{ const { ranked, lights } = await import('../lights.js'); const R = ranked({ rate: 'cham_pure', exist: 48 });
+  assert.deepEqual(R.slice(0, 4).map((l) => l.id), ['190', '185', '175', '202']);
+  assert.equal(lights('202', { rate: 'cham_pure', exist: 48 }).overall, 'r');
+  assert.ok(R.every((l) => l.cells.length === 8 && l.line.length > 5));
+  console.log('הרמזור: 190, 185 ו־175 בתנאים, 202 והייחוסים באדום'); }
 console.log('המסלול שלם: 8 שלבים ו-40 מסכים');

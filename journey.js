@@ -1,8 +1,9 @@
 // המסלול: שמונה שלבים, מסך אחד לכל שאלה. כל מסך בנוי משלוש שכבות: השורה, הפירוט, המקור.
 import { compute, mixBreak, commerceMatrix } from './model.js';
-import { YA, engine, yaCalc, SCENARIOS, RATE_BASES } from './ya.js';
+import { YA, engine, yaCalc, SCENARIOS, RATE_BASES, DEFAULTS, altRate, EST } from './ya.js';
 import { COL } from './colors.js';
-import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, STAGE_META, NB_DOCS, docsLine, CHANGELOG, BOOK_NEWS, APP_GOAL, STAGE_GOALS, EST_NOTES, ADOPTED } from './data.js';
+import { PRESETS, EXISTING, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, STAGE_META, NB_DOCS, docsLine, CHANGELOG, BOOK_NEWS, APP_GOAL, STAGE_GOALS, EST_NOTES, ADOPTED, VERSION } from './data.js';
+import { recParts, recHtml, archAlt, ARCH_ALTS } from './rec.js';
 import { CRITERIA, ASSUMPTIONS, ranked, allLights, LIGHT_NAME, VERDICT, COMMON_GAP } from './lights.js';
 import { allocTable, allocCase, ALLOC, ALLOC_RULES, TODAY } from './alloc.js';
 import { siteMap, timeline, barriersHtml, altRow } from './pages.js';
@@ -18,6 +19,7 @@ const fv = (f) => `${mk(f.level)}${typeof f.value === 'number' ? n0(f.value) : f
 const big = (v, l, cls = '') => `<div class="big ${cls}"><b>${v}</b><span>${l}</span></div>`;
 const list = (a) => `<ul class="plain">${a.map((t) => `<li>${t}</li>`).join('')}</ul>`;
 const tb = (head, rows, cls = '') => `<table class="tb ${cls}">${head ? `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</tbody></table>`;
+const shapeOf = (a) => (a.floors.length === 2 && a.floors[1] <= 8 ? `מגדל של ${a.floors[0]} קומות ומבנה של ${a.floors[1]} קומות` : a.floors.join(' ועוד ') + ' קומות');
 const toGen = '<a class="go sm" href="#/5/4">לשנות במחולל</a>';
 
 // ---------- טעינת מודל הידע ----------
@@ -47,14 +49,19 @@ function verdict(p) {
 
 function altScreen(i) {
   return {
-    name: `חלופה ${i + 1}`, family: 'alt', mini: (c) => (c.state.saved[i] ? { focus: 'site', params: c.state.saved[i].params, label: `חלופה ${i + 1}` } : null),
-    q: 'מה החלופה הזו נותנת, מה היא עולה, ומה היא מחייבת?',
-    title: (c) => { const s = c.state.saved[i]; if (!s) return `חלופה ${i + 1} <b>עדיין לא נבנתה</b>`; const r = compute(s.params); return `חלופה ${i + 1}: <b>${n0(r.totalUnits)} יחידות</b>, ${r.ratioGross > s.params.farCap + TOL ? 'חורגת לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}`; },
+    name: `חלופה ${i + 1}`, family: 'alt', mini: (c) => (c.state.saved[i] ? { focus: 'site', params: c.state.saved[i].params, label: `חלופה ${i + 1}` } : { focus: 'site', params: PRESETS.find((x) => x.id === ARCH_ALTS[i].id).params, label: `חלופה ${i + 1} · ${ARCH_ALTS[i].id} יחידות` }),
+    q: 'מה החלופה הזו נותנת, מה היא עולה, ומה היא מחייבת?', docs: ['ya', 'est', 'studio', 'nb', 'book'], upd: '30.12.2026',
+    title: (c) => { const s = c.state.saved[i]; if (!s) return archAlt(i, view(c)).title; const r = compute(s.params); return `חלופה ${i + 1}: <b>${n0(r.totalUnits)} יחידות</b>, ${r.ratioGross > s.params.farCap + TOL ? 'חורגת לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}`; },
     lead: (c) => {
       const s = c.state.saved[i];
-      if (!s) return `<div class="empty"><p>שלוש החלופות הן שלך. בונים אותן במחולל ושומרים, והן מופיעות כאן.</p>
-        <p>אפשר להתחיל מאחת מנקודות הייחוס של התיק:</p>
-        <p>${PRESETS.map((x, j) => (x.hist ? '' : `<button class="go sm" data-start="${j}">${x.name} יחידות: ${x.shape}</button>`)).join(' ')}</p></div>`;
+      if (!s) { const v = view(c), { A, L, al, good, bad } = archAlt(i, v), cl = (c2) => `${dot(c2.light)}<b>${c2.name}</b> ${c2.text}`;
+        return `<div class="altc lt-${L.overall}"><div class="altn">${i + 1}</div><div class="altd"><b>${A.role}</b><span>${shapeOf(L.a)}</span><span>${n0(L.a.com)} מ"ר מסחר, ${Math.round(A.pub * 100)}% מהקרקע לציבור</span></div>
+          <div class="bigs">${big(A.id, 'יחידות')}${big(L.cells[0].text, 'יח"ד לדונם')}${big(L.cells[1].text, 'רח"ק ברוטו')}${big(`<span dir="ltr">${pct(al.on)}</span>`, 'יתרה על העלות')}${big(al.lv.toFixed(1), A.pub > 0.1 ? 'קומות מרתף, עם ההקצאה' : 'קומות מרתף')}</div></div>
+          <p class="bl">${dot(L.overall)}${L.line}</p>
+          <div class="pc"><div><h3>מה עובד, לפני ההקצאה</h3>${good.length ? list(good.map(cl)) : '<p class="mid">אין קריטריון ירוק.</p>'}</div>
+            <div><h3>מה פתוח או נכשל</h3>${bad.length ? list(bad.map(cl)) : '<p class="mid">אין.</p>'}</div>
+            <div><h3>למה היא כאן</h3><p>${A.why}.</p><p class="small">הרמזור: תרחיש ריאלי, ${YA.rates[v.rate].name}, ${v.exist} דירות קיימות. סף של 16% ורצועה צהובה של 2 נקודות. הנימוקים במסך <a href="#/5/5">5.5</a>.</p>
+              <p class="small">אלה שלוש החלופות שעולות מהניתוח. חלופה שתישמר במחולל תחליף אותה כאן. <button class="go sm" data-start="${PRESETS.findIndex((x) => x.id === A.id)}">פתיחה במחולל</button></p></div></div>`; }
       const v = verdict(s.params);
       return `<div class="altc"><div class="altn">${i + 1}</div><div class="altd">${c.mini(s.params)}<b>${esc(s.name)}</b>
           <span>${s.params.buildings.filter((b) => b.floors > 0).map((b) => b.floors).join(' ועוד ')} קומות</span>
@@ -70,7 +77,7 @@ function altScreen(i) {
 
 
 // ---------- שבע החלופות של גרסה 3.2, כפי שנמסרו: היחידות קבועות, והתרחיש, בסיס העלויות ומספר הדירות הקיימות לפי המחולל ----------
-const view = (c) => ({ scen: c.state.params.scen || YA.defaultScenario, rate: c.state.params.rate || YA.defaultRate, exist: c.state.params.existingUnits === 47 ? 47 : 48 });
+const view = (c) => ({ scen: c.state.params.scen || YA.defaultScenario, rate: c.state.params.rate || DEFAULTS.rate, exist: c.state.params.existingUnits === 47 ? 47 : 48 });
 const NB = YA.benchmarks, nbRange = (k) => [Math.min(...NB.map((b) => b[k])), Math.max(...NB.map((b) => b[k]))];
 const within = (v, [lo, hi]) => (v > hi + 0.005 ? 'bad' : v < lo - 0.005 ? '' : 'ok');
 const bal = (v) => `<span dir="ltr">${pct(v)}</span>`;
@@ -86,7 +93,7 @@ export function bottomLine(v) {
 export function lightsHtml(v, compact = false) {
   const R = ranked(v), A = allLights(v);
   const cards = `<div class="lights">${R.map((l, i) => `<div class="lc ${l.overall}"><span class="lr">${i + 1}</span><b>${l.id}</b><em>${VERDICT[l.overall]}</em><p>${l.line.replace(/^[^:.]+[:.]\s*/, '')}</p></div>`).join('')}</div>`;
-  if (compact) return cards + `<p class="small assume"><b>הנחות המוצא:</b> תרחיש ריאלי, אומדן לשכת השמאים, ${v.exist} דירות קיימות. סף של 16% עם רצועה צהובה של 2 נקודות. אדום בצפיפות, ברח"ק או ביתרה הריאלית פוסל. הספים שלי, והנימוק לכל אחד במסך <a href="#/5/5">5.5</a>.</p>`;
+  if (compact) return cards + `<p class="small assume"><b>הנחות המוצא:</b> תרחיש ריאלי, ${YA.rates[v.rate].name}, ${v.exist} דירות קיימות. סף של 16% עם רצועה צהובה של 2 נקודות. אדום בצפיפות, ברח"ק או ביתרה הריאלית פוסל. הספים שלי, והנימוק לכל אחד במסך <a href="#/5/5">5.5</a>.</p>`;
   return `${cards}
     <div class="lmxw"><table class="tb lmx"><thead><tr><th>חלופה</th>${CRITERIA.map((k) => `<th title="${k.what}. ${k.rule}.">${k.name}${k.gate ? '<small>סף</small>' : ''}</th>`).join('')}<th>עדיפות</th></tr></thead><tbody>
       ${R.map((l) => `<tr><th>${l.id}<small>${l.a.floors.join(' + ')} ק׳</small></th>${l.cells.map((k) => `<td class="lx ${k.light}" title="${k.what}">${k.text}</td>`).join('')}<td class="lx ${l.overall} lo">${R.findIndex((q) => q.id === l.id) + 1}. ${VERDICT[l.overall]}</td></tr>`).join('')}</tbody></table></div>
@@ -149,6 +156,8 @@ function sevenScreen() {
       const R = allLights(v), nis = (x) => n0(Math.round(x / 10) * 10);
       return `<h3>מרווח הביטחון במחיר המכירה</h3>${tb(['חלופה', 'מחיר לסף של 16%', 'מחיר לאיזון', 'המרווח מהמחיר בתרחיש'], R.map((l) => [l.id, `${nis(l.pTh)} ש"ח למ"ר`, `${nis(l.pBe)} ש"ח למ"ר`, `<span class="${l.cushion >= 0 ? '' : 'bad'}" dir="ltr">${(l.cushion * 100).toFixed(1)}%</span>`]))}
         <p class="small">המחיר בתרחיש הריאלי: 40,000 ש"ח למ"ר, כולל מע"מ. המרווח אומר בכמה המחיר יכול לרדת לפני שהיתרה יורדת מהסף. החישוב אומץ מהמודל האינטראקטיבי של היזם.</p>
+        <h3>תמחור לפי גובה המבנה, מול המנוע של היזם</h3>${tb(['חלופה', 'בינוי', 'תעריף משוקלל למ"ר עילי', 'יתרה לפי גובה', 'יתרה ב־7,900 לכל השטח', 'ההפרש בעלות'], R.map((l) => { const h = yaCalc(l.id, { ...v, scen: 'real', rate: 'cham_h' }), f = yaCalc(l.id, { ...v, scen: 'real', rate: 'cham_pure' }); return [l.id, l.a.text, `${n0(altRate(l.id))} ש"ח`, bal(h.onCost), bal(f.onCost), Math.abs(h.cost - f.cost) < 1 ? 'אין' : `${((f.cost - h.cost) / 1e6).toFixed(1)} מ׳ ש"ח`]; }))}
+        <p class="small">אומדן לשכת השמאים, יוני 2026, רמת גן וגבעתיים: ${n0(EST.tall)} ש"ח למ"ר בבניין רב קומות, מעל ${EST.hHigh} מטר. ${n0(EST.high)} בבניין גבוה, עד ${EST.hHigh} מטר. ${n0(EST.low)} בבניין נמוך, עד ${EST.hLow} מטר. הגובה מחושב לפי ${EST.ground} מטר לקומת הקרקע ו־${EST.floor} מטר לקומה. המנוע של היזם לא שונה: הוא מקבל תעריף משוקלל לפי שטח.</p>
         <h3>הנתונים של שבע החלופות</h3>${data}
         <h3>אותן חלופות, בחמישה תרחישים ובשני בסיסי עלויות</h3>${sc}
         <p class="mark">${YA.scopeNote}</p>
@@ -356,16 +365,13 @@ export const STAGES = [
       lead: () => tb(['נושא', 'ההמלצה', 'על מה היא נשענת'], K.neighbors.recommendation.items.map(([a, b, c]) => [a, `<b>${b}</b>`, c]), 'rec'),
       more: () => `<h3>מה צריך לאמת לפני שנשענים על ההמלצה</h3>${list(K.neighbors.recommendation.conditions)}<p class="mark">${K.neighbors.recommendation.not}</p>`,
       src: 'ניתוח ההשוואה לשלוש התכניות הסמוכות ולרג/1. זו הערכה, לא זכות ולא חוות דעת.', level: 'הערכה' },
-    { name: 'ההמלצה', q: 'איזו חלופה לקדם לבדיקה, ולמה?', title: (c) => (c.state.recommended ? `החלופה המומלצת: <b>${esc(c.state.recommended.name)}</b>` : 'ההמלצה היא שלך, <b>וטרם סומנה חלופה</b>'),
-      lead: (c) => `<h3>שלוש החלטות, ומה מצבן</h3><div class="lights three">
-          <div class="lc g"><b>להמשיך</b><em>כן, בבדיקה מדורגת</em><p>יש חלופה שעוברת את הסף בתרחיש הריאלי ונמצאת בטווח השכנים. מספיק כדי להצדיק סקיצה ופגישה מקדמית.</p></div>
-          <div class="lc y"><b>להתחייב</b><em>להמתין</em><p>${GATES.filter((_, i) => !c.state.gates[i]).length} מתוך ${GATES.length} שערי ההחלטה עוד פתוחים, ואף חלופה אינה ירוקה. לא להתחייב כספית לפני תשובת העירייה וסקיצת המרתף.</p></div>
-          <div class="lc"><b>לעצור</b><em>אין סיבה</em><p>היתרה הריאלית חיובית בכל החלופות המובילות. רק בתרחיש הקיצון כולן שליליות.</p></div></div>
-        <h3>השורה התחתונה המחושבת</h3><p class="bl">${bottomLine(view(c))}.</p>${lightsHtml(view(c), true)}<p class="small">זו מסקנה מחושבת, לא המלצה.</p>
-        <div class="two"><div><h3>החלופה</h3>${c.state.recommended ? `<table class="tb"><tbody>${altRow(esc(c.state.recommended.name), c.state.recommended.params, 'sum')}</tbody></table>` : '<p class="mid">בוחרים חלופה במחולל ומסמנים אותה כאן.</p>'}
-          <p><button class="go sm" data-rec="1">סימון החלופה שבמחולל כמומלצת</button></p></div>
-        <div><h3>עמדת האדריכלית</h3><textarea data-notes="1" maxlength="4000" placeholder="איזו חלופה אפשר לקדם לבדיקה ומדוע, ומה חסר. הטקסט נשמר ונכנס לתיק התשובה.">${esc(c.state.notes || '')}</textarea></div></div>`,
-      src: 'המסקנה המחושבת אינה המלצה. ההמלצה נכתבת כאן, בידי האדריכלית.', level: 'פתוח' },
+    { name: 'ההמלצה', q: 'מה אני ממליצה ליזם, למה, ועל בסיס מה?', docs: ['ya', 'est', 'studio', 'ymodel', 'nb', 'book', 'handoff'], upd: '30.12.2026',
+      mini: (c) => { const id = recParts(view(c), c.state.gates).r.lead.id; return { focus: 'site', params: PRESETS.find((x) => x.id === id).params, label: `המומלצת · ${id} יחידות` }; },
+      title: (c) => `ההמלצה: ${recParts(view(c), c.state.gates).short}`,
+      lead: (c) => recHtml(view(c), c.state.gates, 'lead') + `<h3>הרמזור שמאחורי ההמלצה</h3>${lightsHtml(view(c), true)}`,
+      more: (c) => recHtml(view(c), c.state.gates, 'more') + `<h3>הערות האדריכלית</h3><textarea data-notes="1" maxlength="4000" placeholder="הערות והסתייגויות שלך. הטקסט נשמר ונכנס לתיק התשובה.">${esc(c.state.notes || '')}</textarea>`,
+      src: 'ההמלצה נגזרת מהרמזור, מבדיקת ההקצאה ומהמנוע בגרסה 3.2. הנוסח הוא של האדריכלית. אינה זכות בנייה, שומה או אישור של מוסד תכנון.', level: 'הערכה' },
+
   ] },
   { name: 'יישום', screens: [
     { name: 'השערים', host: 'gates' },
@@ -393,7 +399,7 @@ Object.assign(STAGES[5].screens[3], { docs: ['nb', 'dossier'], upd: '23.12.2026'
 { const src = STAGES[0].screens[3], old = src.more;
   src.docs = ['dossier', 'tabu', 'nb', 'ya', 'book', 'handoff', 'studio', 'ymodel', 'est']; src.upd = '30.12.2026';
   src.more = (c) => (old ? old(c) : '') + `<h3>המסמכים שהתקבלו ב־29.12.2026 וב־30.12.2026</h3>${tb(['מסמך', 'תאריך', 'מה נקרא'], [['ספר הפרויקט, לקט אדריכלי', '27.12.2026', '20 עמודים: מדיניות, שכנים, חלופות, שטחים, חניה, תרחישים ומנופים'], ['חבילת נתונים ומנוע חישוב', '27.12.2026', 'קובץ הפרויקט, המנוע ו־140 תוצאות ייחוס. נבדק אחד לאחד'], ['מסמך ההעברה המקצועי', '28.12.2026', 'שני עמודים: מה לעדכן, שאלות פתוחות ובקרת התאמה'], ['המודל האינטראקטיבי של היזם', '28.12.2026', 'נקרא 30.12.2026: שמונה לשוניות. אומצו ממנו מחיר לסף וההחלטה בשלוש רמות'], ['סטודיו התכנון של היזם, גרסה 8.2', '29.12.2026', 'נקרא 30.12.2026: שבע לשוניות. אומצו רגישות לגריעת קרקע, קומות מרתף ובסיס עלויות שלישי'], ['אומדן עלויות בנייה, לשכת שמאי המקרקעין', 'יוני 2026', 'נקרא 30.12.2026: התעריף לרמת גן וגבעתיים, ומה שאינו כלול בו'], ['גיליון התחשיב של היזם', 'ללא תאריך, התקבל 30.12.2026', 'נקרא. גרסה מוקדמת: 47 דירות קיימות, חלופות 155, 174 ו־202, בלי מסחר. האפליקציה אינה נשענת עליו ואינה מציגה אותו']])}
-    <h3>יומן השדרוגים</h3>${tb(['תאריך', 'מה השתנה', 'על מה נשען'], CHANGELOG)}`; }
+    <h3>יומן הגרסאות</h3>${tb(['גרסה', 'תאריך', 'מה השתנה', 'על מה נשען'], CHANGELOG.map((r, i) => [`${CHANGELOG.length - i}${i ? '' : '<small>הנוכחית</small>'}`, ...r]))}`; }
 
 export const LEGACY = { '': [1, 1], open: [1, 2], gen: [5, 4], site: [2, 1], gates: [7, 1], answer: [8, 1] };
 export const total = () => STAGES.reduce((s, x) => s + x.screens.length, 0);
@@ -406,7 +412,7 @@ function neighbor(s, k, d) {
 }
 
 export function renderStages(el, s) {
-  el.innerHTML = STAGES.map((st, i) => `<a href="#/${i + 1}" class="${i + 1 === s ? 'on' : ''}" title="${st.name}"><i>${i + 1}</i><span>${st.name}</span></a>`).join('');
+  el.innerHTML = STAGES.map((st, i) => `<a href="#/${i + 1}" class="${i + 1 === s ? 'on' : i + 1 < s ? 'done' : ''}" title="${st.name}"><i>${i + 1}</i><span>${st.name}</span></a>`).join('');
 }
 
 export function renderFoot(el, s, k, legend) {

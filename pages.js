@@ -1,6 +1,9 @@
 // רכיבי תוכן משותפים למסלול (מפה, ציר זמן, חסמים, שורת חלופה), ותיק התשובה.
 import { compute, mixBreak, commerceMatrix } from './model.js';
-import { PRESETS, EXISTING, PLANS, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES } from './data.js';
+import { PRESETS, EXISTING, PLANS, TIMELINE, BARRIERS, MIX_TYPES, LEVELS, CERTAINTY, GATES, VERSION, DOCS, presetById } from './data.js';
+import { DEFAULTS } from './ya.js';
+import { recParts, recHtml, ARCH_ALTS } from './rec.js';
+import { ranked, VERDICT } from './lights.js';
 
 const n0 = (v) => Math.round(v).toLocaleString('he-IL');
 const n2 = (v) => v.toFixed(2);
@@ -57,7 +60,9 @@ export function altRow(name, p, cls = '') {
 }
 
 export function renderAnswer(el, state) {
-  const rec = state.recommended, p = rec ? rec.params : state.params, r = compute(p);
+  const view = { scen: 'real', rate: state.params.rate || DEFAULTS.rate, exist: state.params.existingUnits === 47 ? 47 : 48 };
+  const RP = recParts(view, state.gates), leadId = RP.r.lead.id, R = ranked(view);
+  const rec = state.recommended, p = presetById(leadId).params, r = compute(p);
   const mix = mixBreak(p, r.devUnits, MIX_TYPES), mx = commerceMatrix(p);
   const refs = PRESETS.map((x) => ({ name: 'חלופה ' + x.name, p: x.params, r: compute(x.params) }));
   const pass = refs.filter((x) => x.r.ratioGross <= x.p.farCap + TOL).map((x) => x.name);
@@ -65,16 +70,18 @@ export function renderAnswer(el, state) {
   const openGates = GATES.filter((_, i) => !state.gates[i]).length;
   const lost = mx[0][0].units - mx[0][2].units;
   const c = Object.values(CERTAINTY).reduce((a, [l]) => ((a[l] = (a[l] || 0) + 1), a), {});
-  const recName = rec ? rec.name : 'החלופה שבמחולל כרגע';
+  const recName = `החלופה המומלצת, ${leadId} יחידות`;
   const gOver = r.ratioGross > p.farCap + TOL;
 
   el.innerHTML = `
-    <div class="headline noprint"><h1>תיק התשובה: <b>שבעת התוצרים</b> שהתבקשו, במסמך אחד</h1>
-      <p>המסמך נבנה מהמחולל ומהתיק. המסקנה המחושבת אינה המלצה: ההמלצה נכתבת בשדה שלך, בסוף.
+    <div class="headline noprint"><h1>תיק התשובה: <b>ההמלצה ושבעת התוצרים</b> שהתבקשו, במסמך אחד</h1>
+      <p>המסמך נבנה מהניתוח, מהמנוע ומהתיק, ונפתח בהמלצה. ההערות שלך נכנסות בסוף.
       <button class="go sm" id="printAnswer">הדפסה או שמירה כקובץ</button></p></div>
     <article class="doc">
       <header><h1>קריניצי 43–47, רמת גן: מענה מקדמי לבקשת בדיקת היתכנות אדריכלית</h1>
-        <p>גוש 6126, חלקות 401, 303, 302. מסמך עבודה, ${new Date().toLocaleDateString('he-IL')}. בחינה מקצועית מקדמית בלבד: אינה זכות בנייה, שומה, חוות דעת משפטית או אישור של מוסד תכנון. הרשות המוסמכת היא רמת גן.</p></header>
+        <p>גוש 6126, חלקות 401, 303, 302. מסמך עבודה, גרסה ${VERSION.n}, ${VERSION.date}. בחינה מקצועית מקדמית בלבד: אינה זכות בנייה, שומה, חוות דעת משפטית או אישור של מוסד תכנון. הרשות המוסמכת היא רמת גן.</p></header>
+
+      <section class="recsec"><h2>השורה התחתונה: ${RP.short}</h2>${recHtml(view, state.gates, 'doc')}</section>
 
       <section><h2>1. מפה ותכנון סטטוטורי</h2>
         <p>שטח רשום <b>3,314 מ"ר</b>, נטו משוער <b>3,058 מ"ר</b>, ובמערכת העירונית כ־3,009. הפער לא נסגר, ונדרשת מפה מצבית.</p>
@@ -84,13 +91,15 @@ export function renderAnswer(el, state) {
       <section><h2>2. מצב קיים</h2>
         <table class="tb"><thead><tr><th>כתובת</th><th>רישום</th><th>נטו</th><th>יחידות</th><th>שטח דירות</th><th>הערה</th></tr></thead>
         <tbody>${EXISTING.map((e) => `<tr><th>${e[0]}</th><td>${e[3]}</td><td class="num">${n0(e[6])}</td><td class="num">${e[7]}</td><td class="num">${n0(e[10])}</td><td>${e[9]}</td></tr>`).join('')}</tbody></table>
-        <p>המניין <b>47</b> הוא תרחיש בלבד. הצמדות, מושע וחוקיות הדירות עוברים לשלב המשפטי.</p></section>
+        <p>מניין הדירות הקיימות, <b>47 או 48</b>, פתוח עד אימות משפטי. החישוב כאן לפי ${view.exist}. הצמדות, מושע וחוקיות הדירות עוברים לשלב המשפטי.</p></section>
 
       <section><h2>3. חלופות המסה</h2>
         <table class="tb"><thead><tr><th>חלופה</th><th>בינוי</th><th>יח"ד</th><th>ברוטו עילי</th><th>יחס סחיר</th><th>יחס ברוטו</th><th>תכסית</th><th>חניות</th><th>מרתפים</th><th>יתרה</th></tr></thead>
-        <tbody>${refs.map((x) => altRow(x.name, x.p)).join('')}${state.saved.map((x) => altRow(x.name, x.params)).join('')}${rec ? altRow('מומלצת: ' + rec.name, rec.params, 'sum') : ''}</tbody></table>
-        <p>ארבע הראשונות הן נקודות הייחוס מהתיק. היחסים נבחנים מול תקרה של ${n2(p.farCap)}, שהגדרתה המחייבת עדיין פתוחה.
-        ${rec ? '' : '<span class="mid">טרם סומנה חלופה מומלצת. מסמנים אותה מתפריט הלוגו במחולל.</span>'}</p></section>
+        <tbody>${refs.map((x) => altRow(x.name, x.p, x.p === p ? 'sum' : '')).join('')}${state.saved.map((x) => altRow(x.name, x.params)).join('')}</tbody></table>
+        <p>שבע נקודות הייחוס מחבילת היזם, בתרחיש הריאלי. היחסים כאן למגרש נטו, מול תקרה של ${n2(p.farCap)} שהגדרתה המחייבת עדיין פתוחה. השורה המודגשת היא החלופה המומלצת.</p>
+        <h3>סדר העדיפות לפי הרמזור</h3>
+        <table class="tb"><thead><tr><th>עדיפות</th><th>חלופה</th><th>מסקנה</th><th>למה</th></tr></thead><tbody>${R.map((l, i) => `<tr><th>${i + 1}</th><td><b>${l.id}</b> יחידות</td><td><i class="lt ${l.overall}"></i>${VERDICT[l.overall]}</td><td>${l.line.replace(/^[^:.]+[:.]\s*/, '')}</td></tr>`).join('')}</tbody></table>
+        <p>שלוש החלופות של האדריכלית: ${ARCH_ALTS.map((a, i) => `<b>${i + 1}.</b> ${a.id} יחידות, ${a.role}`).join('. ')}. הנחות המוצא של הרמזור: ${RP.base}, סף של 16% ורצועה צהובה של 2 נקודות.</p></section>
 
       <section><h2>4. טבלת שטחים: ${recName}</h2>
         <table class="tb half"><tbody>
@@ -116,18 +125,19 @@ export function renderAnswer(el, state) {
         <tbody>${BARRIERS.map(([a, , c2, d]) => `<tr><th>${a}</th><td>${c2}</td><td>${d}</td></tr>`).join('')}</tbody></table></section>
 
       <section><h2>7. מסקנה</h2>
-        <h3>מה עולה מהחישוב</h3>
+        <p>ההמלצה המלאה, הנימוקים והסיכונים מופיעים בראש המסמך. כאן מה שנשאר פתוח.</p>
         <ul class="plain">
-          <li>${pass.length ? `לפי ברוטו עילי עומדות בתקרה: <b>${pass.join(', ')}</b>.` : 'אף נקודת ייחוס אינה עומדת בתקרה לפי ברוטו עילי.'} אם התקרה חלה על הברוטו, הקיבולת היא כ־<b>${n0(r.capUnits)}</b> יחידות.</li>
-          <li>בתרחיש הריאלי ובבסיס השמאים, היתרה המותנית הגבוהה ביותר היא <b dir="ltr">${pct(best.r.margin)}</b> ב${best.name}, מול סף של 16%. זו יתרה לפני מס, לא רווח מאומת.</li>
-          <li>${recName}: <b>${n0(r.totalUnits)}</b> יחידות, ${gOver ? 'חורגת מהתקרה לפי ברוטו' : 'עומדת בתקרה בשתי ההגדרות'}, יתרה מותנית <span dir="ltr">${pct(r.margin)}</span>.</li>
           <li>התוצאות נשענות על ${c.fact || 0} עובדות, ${c.estimate} הערכות ו־${c.assumption} הנחות. <b>${openGates} מתוך ${GATES.length}</b> שערי ההחלטה עדיין פתוחים.</li>
+          <li>היתרה בכל מקום כאן היא יתרה מותנית לפני מס, ולא רווח מאומת. ל־14 פריטי עלות אין עדיין סכום מאומת.</li>
         </ul>
-        <h3>עמדת האדריכלית</h3>
-        <textarea id="notes" class="noprint" maxlength="4000" placeholder="איזו חלופה אפשר לקדם לבדיקה ומדוע, ומה חסר. הטקסט נשמר, ומודפס כחלק מהמסמך.">${state.notes || ''}</textarea>
-        <p class="printonly notes">${(state.notes || 'טרם נכתבה.').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>
+        <h3>הערות האדריכלית</h3>
+        <textarea id="notes" class="noprint" maxlength="4000" placeholder="הערות והסתייגויות שלך. הטקסט נשמר, ומודפס כחלק מהמסמך.">${state.notes || ''}</textarea>
+        <p class="printonly notes">${(state.notes || 'אין הערות נוספות.').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>
         <h3>נתונים חסרים, ואיך משלימים</h3>
         <ul class="plain">${GATES.filter((_, i) => !state.gates[i]).map(([, who, out, need]) => `<li><b>${out}</b> (${who}): ${need}.</li>`).join('')}</ul>
       </section>
+      <section><h2>8. מקורות</h2>
+        <table class="tb"><thead><tr><th>מסמך</th><th>תאריך</th></tr></thead><tbody>${Object.values(DOCS).map(([n, d]) => `<tr><th>${n}</th><td>${d}</td></tr>`).join('')}</tbody></table>
+        <p>שרטוטים, תשריטים, נספחי בינוי וההיתרים הסרוקים לא נקראו. הפירוט המלא, מסמך מול מסמך, במסך 1.4 באפליקציה.</p></section>
     </article>`;
 }

@@ -2,7 +2,7 @@ import { compute, mixBreak } from './model.js';
 import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX, DEFAULT_PRESET, presetById, makePreset } from './data.js';
 import { YA, SCENARIOS, RATE_BASES, DEFAULTS, scenFields } from './ya.js';
 import { lights, VERDICT } from './lights.js';
-import { docsLine, STAGE_META } from './data.js';
+import { docsLine, STAGE_META, VERSION } from './data.js';
 import { renderAnswer } from './pages.js';
 import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, renderSub, stageItems, neighborItems } from './journey.js';
 import { pull, push } from './cloud.js';
@@ -36,6 +36,8 @@ function fix(s) {
   [s, ...s.saved, ...(s.recommended ? [s.recommended] : [])].forEach((x) => { const p = x.params; if (!p.mix) p.mix = { ...DEFAULT_MIX };
     if (!p.scen) { p.scen = DEFAULTS.scen; p.rate = DEFAULTS.rate; p.target = YA.base.target; p.comStalls = false;
       if (p.existingUnits === 47) p.existingUnits = DEFAULTS.exist; } }); // 47 היה ברירת המחדל הישנה ולא בחירה. עד אימות משפטי ברירת המחדל היא 48
+  // גרסה 8: בסיס השמאים מתומחר לפי גובה המבנה. מי שנשאר על הבסיס הקודם עובר אליו פעם אחת, ואפשר לחזור במחולל
+  if ((s.ver || 0) < 8) { [s, ...s.saved].forEach((x) => { if (x.params.rate === 'cham_pure') x.params.rate = 'cham_h'; }); s.ver = 8; }
   if (!presetById(s.presetId)) s.presetId = null;
   return s;
 }
@@ -488,6 +490,7 @@ function route() {
   document.title = `${s}.${k} ${x.name} · קריניצי 43–47`;
   scrollTo(0, 0); $('screen').scrollTop = 0;
 }
+$('ver').innerHTML = `<b>גרסה ${VERSION.n}</b><span>${VERSION.name} · ${VERSION.date}</span>`;
 loadKnowledge().then(() => { if (['screen', 'nbpage'].includes(document.body.dataset.page)) route(); }).catch(() => { $('screen').innerHTML = '<p class="bad">מודל הידע לא נטען. המחולל ותיק התשובה פועלים כרגיל.</p>'; });
 $('screen').addEventListener('click', (e) => {
   const st = e.target.closest('[data-start]'), op = e.target.closest('[data-open]');

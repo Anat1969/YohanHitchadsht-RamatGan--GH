@@ -86,4 +86,19 @@ for (const st of STAGES) for (const x of st.screens) assert.ok(x.host || (x.titl
   near(a.net, 2817, 1, 'נטו ב-15%'); near(a.on, 0.1973, 0.0006, 'יתרה ב-15%'); near(a.lv, 4.56, 0.02, 'מרתף ב-15%'); near(a.farN, 8.96, 0.01, 'רח"ק נטו');
   near(b.lv, 5.38, 0.02, 'מרתף ב-28%'); assert.equal(b.overall, 'r'); assert.ok(d.units < 190 && d.lv <= a.lv0 + 0.006);
   console.log('הקצאה לציבור: תואמת את רגישות הקרקע של היזם ב-15% וב-28%'); }
+// תמחור לפי גובה: מבנה של 6 קומות זול יותר ממגדל, והמנוע של היזם נשאר זהה כשהבסיס הוא 7,900 לכל השטח
+{ const { yaCalc, altRate, rateByHeight, bldHeight } = await import('../ya.js');
+  assert.equal(rateByHeight(bldHeight(6)), 7500); assert.equal(rateByHeight(bldHeight(35)), 7900); assert.equal(rateByHeight(bldHeight(3)), 6700);
+  assert.equal(altRate('202'), 7900); assert.ok(altRate('190') < 7900 && altRate('190') > 7800);
+  const h = yaCalc('190', { rate: 'cham_h' }), f = yaCalc('190', { rate: 'cham_pure' });
+  assert.ok(f.cost - h.cost > 1e6 && f.cost - h.cost < 2.5e6, 'ההפרש בעלות'); assert.ok(h.onCost > f.onCost && h.onCost - f.onCost < 0.01);
+  near(yaCalc('202', { rate: 'cham_h' }).onCost, yaCalc('202', { rate: 'cham_pure' }).onCost, 1e-12, '202 בלי שינוי');
+  console.log('תמחור לפי גובה: 190 זולה בכ־1.7 מיליון, 202 בלי שינוי'); }
+// ההמלצה: נגזרת מהרמזור, ומחזיקה את כל החלקים שמסמך ליזם צריך
+{ const { recParts, ARCH_ALTS, archAlt } = await import('../rec.js'); const P = recParts({ rate: 'cham_h', exist: 48, scen: 'real' }, {});
+  assert.equal(P.r.lead.id, '190'); assert.equal(P.r.backup.id, '185'); assert.equal(P.why.length, 5); assert.equal(P.answers.length, 4);
+  assert.ok(P.basis.length >= 5 && P.risks.length >= 4 && P.steps.length === 3);
+  for (const s of [P.what, ...P.why.flat(), ...P.risks.flat(), ...P.answers.flat()]) assert.ok(!/undefined|NaN|null/.test(String(s)), s);
+  assert.equal(ARCH_ALTS.length, 3); assert.equal(archAlt(2, { rate: 'cham_h', exist: 48 }).L.overall, 'r');
+  console.log('ההמלצה: 190 עם 185 כגיבוי, חמישה נימוקים וארבע תשובות'); }
 console.log('המסלול שלם: 8 שלבים ו-41 מסכים');

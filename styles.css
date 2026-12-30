@@ -472,3 +472,34 @@ body[data-page="cover"] .jfoot { background: #fff; box-shadow: 0 -1px 0 var(--li
 .assume { margin-top: -6px; } .lmx + .mark, .lmxw + .mark { margin-top: 10px; }
 .tb td small { color: var(--soft); }
 @media (max-width: 760px) { .lights.three { grid-template-columns: 1fr; } }
+
+/* ---------- גרסה 8: סרגל מקצועי. לבן, שחור, וחוט בורדו דק שמוביל לאורך השלבים ---------- */
+.bar { background: #fff; color: var(--ink); height: 52px; gap: 12px; box-shadow: 0 1px 0 var(--line), 0 6px 18px -14px rgba(0,0,0,.35); }
+.brand b { font-weight: 800; letter-spacing: -.2px; } .brand span { color: var(--mid); }
+#tabs { align-self: stretch; height: auto; }
+#tabs a { color: var(--mid); padding: 0 9px; gap: 6px; font-size: 14px; box-shadow: inset 0 -2px 0 var(--line); transition: color .12s, background .12s; }
+#tabs a i { box-shadow: inset 0 0 0 1px var(--gm); color: var(--mid); }
+#tabs a:hover { background: var(--wash); color: var(--ink); }
+#tabs a.done { color: var(--ink); box-shadow: inset 0 -2px 0 var(--bx); } #tabs a.done i { box-shadow: inset 0 0 0 1px var(--bx); color: var(--bx); }
+#tabs a.on { background: transparent; color: var(--ink); font-weight: 800; box-shadow: inset 0 -4px 0 var(--bx); } #tabs a.on i { background: var(--bx); color: #fff; box-shadow: none; }
+.nbbtn { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .nbbtn:hover, .nbbtn.on { background: var(--ink); color: #fff; }
+.cloud, .cloud.saved { color: var(--mid); } .cloud.offline { color: var(--bad); }
+.logo { background: var(--ink); color: #fff; }
+.ver { flex: none; display: flex; flex-direction: column; line-height: 1.15; text-decoration: none; padding: 4px 10px; background: var(--wash); box-shadow: inset 3px 0 0 var(--bx); white-space: nowrap; }
+.ver b { font-size: 13px; font-weight: 800; color: var(--ink); } .ver span { font-size: 10.5px; color: var(--mid); } .ver:hover { background: var(--grey); }
+.subi a { color: var(--ink); font-weight: 600; } .subi a:hover { background: var(--wash); color: var(--ink); }
+.subi a.on { background: #fff; color: var(--ink); font-weight: 800; box-shadow: var(--sh), inset 0 -3px 0 var(--pc, var(--bx)); } .subi a.on i { color: var(--bx); }
+.subnav .lvl button:hover { background: var(--wash); } .subnav .lvl button.on, .subnav .lvl button.on:hover { background: var(--ink); color: #fff; }
+.chip { background: #fff; color: var(--ink); box-shadow: var(--sh), inset 0 3px 0 var(--bx); }
+/* גיליון ההמלצה */
+.recbox { background: #fff; box-shadow: var(--sh), inset -5px 0 0 var(--bx); padding: 14px 20px 16px; max-width: 900px; }
+.recbox span { font-size: 12px; font-weight: 700; color: var(--bx); letter-spacing: .3px; } .recbox p { font-size: 19px; line-height: 1.45; margin-top: 4px; }
+.recwhy { list-style: none; counter-reset: w; padding: 0; max-width: 900px; } .recwhy li { counter-increment: w; position: relative; padding: 7px 34px 7px 0; box-shadow: 0 1px 0 var(--line); line-height: 1.5; }
+.recwhy li::before { content: counter(w); position: absolute; right: 0; top: 6px; font-weight: 800; font-size: 18px; color: var(--ink); }
+.altc.lt-g { box-shadow: var(--sh), inset 0 4px 0 var(--lg); } .altc.lt-y { box-shadow: var(--sh), inset 0 4px 0 var(--ly); } .altc.lt-r { box-shadow: var(--sh), inset 0 4px 0 var(--lr); }
+.altd b { font-size: 17px; } .altd span { display: block; color: var(--mid); font-size: 13px; }
+.doc .recsec h2 { font-size: 19px; font-weight: 400; box-shadow: 0 2px 0 var(--bx); } .doc .recsec h2 b { font-weight: 800; }
+.doc .recbox { box-shadow: inset -5px 0 0 var(--bx); background: var(--wash); max-width: none; } .doc .lt { margin-inline-end: 6px; }
+@media (max-width: 1180px) { .ver span { display: none; } .ver { padding: 6px 8px; } }
+@media (max-width: 760px) { .recbox p { font-size: 16px; } .bar { height: auto; flex-wrap: wrap; padding-block: 6px 0; row-gap: 4px; } .brand { flex: 1; } #tabs { order: 9; flex: 0 0 100%; height: 38px; } .ver span { display: none; } }
+@media print { .ver { display: none; } .doc .lt { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

@@ -453,3 +453,4 @@ body[data-page="cover"] .jfoot { background: #fff; box-shadow: 0 -1px 0 var(--li
 @media (max-width: 760px) { .lights { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lmx { font-size: 12px; } }
 .lmxw { overflow-x: auto; max-width: 100%; } .mcol { min-width: 0; }
 .lvs > *, .lead { min-width: 0; max-width: 100%; }
+.lmx td.lo { white-space: normal; min-width: 4.5em; padding-inline: 6px; } .lmx td.lx, .lmx th { padding-inline: 5px; }

@@ -1,5 +1,7 @@
-// נתוני הבסיס. מקור יחיד: התיק המאוחד והמודל הביקורתי מיום 22.12.2026.
+// נתוני הבסיס. התיק המאוחד מיום 22.12.2026, והחלופות, התרחישים והעלויות מגרסה 3.2 של מנוע החישוב, 27.12.2026.
 // כל נתון נושא רמת ודאות: עובדה, הערכה, הנחה או פתוח.
+
+import { YA, DEFAULTS, yaAlt, yaCalc, scenFields } from './ya.js';
 
 export const LEVELS = {
   fact: { name: 'עובדה', note: 'רשום במסמך מקור' },
@@ -8,44 +10,33 @@ export const LEVELS = {
   open: { name: 'פתוח', note: 'אין עדיין תשובה מוסמכת' },
 };
 
-// הנחות משותפות לכל החלופות
+// הנחות המחולל שאינן מגיעות מהתרחיש
 export const BASE = {
-  existingUnits: 47, lotNet: 3058, existingArea: 4061, addPerUnit: 12,
-  grossFactor: 1.22, balcony: 12, m2PerStall: 36, basementCoverage: 0.62,
-  farCap: 6.77, commerceMode: 'replace',
-  floorHeight: 3.3, groundHeight: 5,
-  price: 40000, vat: 0.18, commercePrice: 28800, premium: 0, balconyPrem: 0, surplus: 0,
-  costBalcony: 3800, demolition: 2100000, rent: 7000, moving: 12000,
-  sub1: 2200000, interest: 0.065, debtShare: 0.32, target: 0.18, reserve: 0,
+  lotNet: YA.base.landNet, existingArea: YA.base.existArea, addPerUnit: YA.base.add, balcony: YA.base.balcony,
+  basementCoverage: 0.62, farCap: 6.77, commerceMode: 'replace', floorHeight: 3.3, groundHeight: 5,
 };
 
-// ארבע נקודות הייחוס מהתיק. הקומות והיקף הברוטו מהתיק, שטח הקומה נגזר מהם.
-function preset(id, name, shape, floors, gross, o) {
-  const total = floors.reduce((a, b) => a + b, 0);
-  const plate = gross / total;
-  const buildings = [0, 1, 2].map((i) => ({ floors: floors[i] || 0, plate }));
-  const p = { ...BASE, ...o, buildings };
-  p.stallsPerUnit = o.stalls / o.units;
-  p.levyRate = o.levy / ((o.units - BASE.existingUnits) * o.avgDev);
-  delete p.stalls; delete p.units; delete p.levy;
-  return { id, name, shape, params: p };
+// נקודת ייחוס במחולל: המסה נבנית כך שתחזיק בדיוק את היחידות של החלופה, בתרחיש ובמספר הדירות הקיימות שנבחרו
+export function makePreset(id, scen = DEFAULTS.scen, exist = DEFAULTS.exist, rate = DEFAULTS.rate) {
+  const a = yaAlt(id), x = yaCalc(id, { scen, rate, exist });
+  const plate = x.gross / a.floors.reduce((s, f) => s + f, 0);
+  return { ...BASE, ...scenFields(scen, a), rate, existingUnits: exist, commerce: a.com, publicArea: a.pub, avgDev: x.p.avgDev,
+    buildings: [0, 1, 2].map((i) => ({ floors: a.floors[i] || 0, plate })), mix: { ...DEFAULT_MIX } };
 }
 
-export const PRESETS = [
-  preset('a', 'א', '3 מבנים של 10 קומות', [10, 10, 10], 15414.7,
-    { units: 115, avgDev: 95, commerce: 650, publicArea: 900, stalls: 145, costAbove: 9200, costBasement: 6200, devPerM2: 1800, evacMonths: 36, levy: 11376000 }),
-  preset('b', 'ב', '18 ועוד 12 קומות', [18, 12], 19904.3,
-    { units: 152, avgDev: 98, commerce: 750, publicArea: 650, stalls: 175, costAbove: 9568, costBasement: 6572, devPerM2: 2100, evacMonths: 42, levy: 19872000 }),
-  preset('t', 'מבחן', 'נגזרת מחלופה ב', [18, 12], 20262.98,
-    { units: 155, avgDev: 98, commerce: 750, publicArea: 650, stalls: 178, costAbove: 9568, costBasement: 6572, devPerM2: 2100, evacMonths: 42, levy: 20430600 }),
-  preset('c', 'ג', '25 ועוד 12 קומות', [25, 12], 26309.3,
-    { units: 202, avgDev: 98, commerce: 900, publicArea: 850, stalls: 210, costAbove: 10028, costBasement: 6944, devPerM2: 2400, evacMonths: 46, levy: 30571000 }),
-];
+export const DEFAULT_MIX = { r3: 0.3, r4: 0.45, r5: 0.2, ph: 0.05 };
+export const DEFAULT_PRESET = '185';
+// שבע החלופות של גרסה 3.2: שלוש היסטוריות, שלוש מובילות ואחת מותנית
+export const PRESETS = YA.alts.map((a) => ({ id: a.id, name: a.id, shape: a.text, role: a.role, lead: !!a.lead, hist: !!a.hist, cond: !!a.cond,
+  params: makePreset(a.id) }));
+export const presetById = (id) => PRESETS.find((x) => x.id === id);
 
 // רמת ודאות ומקור לכל נתון קלט
 export const CERTAINTY = {
   lotNet: ['estimate', '3,058 מ"ר מחישוב חלקות פחות דרך. רשום 3,314, ובמערכת העירונית כ־3,009. נדרשת מפה מצבית ממודד.'],
-  existingUnits: ['assumption', '30 תתי־חלקות רשומות ועוד 17 חכירות במושע. תרחיש בלבד, לא מניין חוקי.'],
+  existingUnits: ['open', '16 בקריניצי 43 ו־14 בקריניצי 45 נתמכים בנסח ובהיתרים. בקריניצי 47: 17 או 18. עד אימות משפטי נשאר המספר הגבוה, 48.'],
+  m2PerStall: ['assumption', '40 מ"ר למקום הם פוטנציאל התייעלות שטרם אומת. בשומה השכנה 55 מ"ר.'],
+  rate: ['assumption', 'שני בסיסי עלויות: מחירון לשכת השמאים מיוני 2026, ואומדן יזם שמסמך המקור שלו לא נמסר.'],
   existingArea: ['estimate', '4,061 מ"ר, כולל אומדן של 1,224 מ"ר לבניין 47. שטח רשום אינו בהכרח שטח מזכה.'],
   addPerUnit: ['assumption', 'תוספת לדירת תמורה לצורך בדיקה בלבד. אינה הצעה ואינה התחייבות.'],
   grossFactor: ['assumption', 'מקדם מנטו לברוטו עילי, לפני מרפסות. אינו הגדרת רח"ק סטטוטורית.'],
@@ -55,9 +46,8 @@ export const CERTAINTY = {
   avgDev: ['assumption', 'גודל ממוצע לדירת יזם. אינו תמהיל.'],
   stallsPerUnit: ['assumption', 'אומדן, לא תקן חניה.'],
   basementCoverage: ['assumption', 'נגזר מ־4 מרתפים ל־7,560 מ"ר. תלוי ברדיוס מגן המים, שלא נבדק.'],
-  price: ['assumption', 'מחיר לבדיקת לחץ, כולל מע"מ. אינו שומה.'],
-  costAbove: ['assumption', 'עלות בנייה לפי המודל הקודם. טעונה מפרט וכמויות.'],
-  levy: ['assumption', 'סכום תרחיש. שיעור ותחולה דורשים שמאי.'],
+  price: ['assumption', '21 עסקאות במגדלים סמוכים, ממוצע 39,978 שקלים למ"ר כולל מע"מ. אינו שומה.'],
+  levy: ['assumption', 'היטל 50% עד 1.5.2027, גם על המסחר. שיעור ותחולה דורשים שמאי.'],
 };
 
 // שערי ההחלטה, לפי סעיף 07 בתיק המאוחד
@@ -67,7 +57,7 @@ export const GATES = [
   ['P0', 'אדריכל', 'מענה כתוב וסקיצות', 'שיוך לתכניות, מסלול, 3 חלופות, תמהיל, שטחים, קומות, תכסית וחניה', ['commerce', 'publicArea', 'avgDev', 'grossFactor']],
   ['P1', 'גיאוטכניקה ותנועה', 'פתרון הנדסי אפשרי', 'רדיוס מגן, עומק חפירה, תשתיות, רמפות, אשפה, כיבוי ונגישות', ['basementCoverage', 'stallsPerUnit']],
   ['P1', 'שמאי ויועץ מס', 'שומת כדאיות לפי תכנון', 'עסקאות מאומתות, דירות תמורה, היטל, מטלות ציבור ומיסוי', ['price', 'levy', 'addPerUnit']],
-  ['P1', 'כלכלן ומלווה', 'החלטת השקעה', 'אומדן עלויות ומפרט, רזרבה, מימון ותזרים חודשי', ['costAbove']],
+  ['P1', 'כלכלן ומלווה', 'החלטת השקעה', 'אומדן עלויות ומפרט, רזרבה, מימון ותזרים חודשי', ['rate']],
   ['P2', 'צוות יזמי', 'התקשרות מותנית', 'הסכמים, תנאים מתלים וחלוקת סיכון, רק אחרי סגירת השערים', []],
 ];
 
@@ -76,15 +66,12 @@ export const LABELS = {
   addPerUnit: 'תוספת לדירת תמורה', grossFactor: 'מקדם ברוטו', farCap: 'תקרת רח"ק',
   commerce: 'מסחר', publicArea: 'שטח ציבורי', avgDev: 'דירת יזם ממוצעת',
   stallsPerUnit: 'חניות ליחידה', basementCoverage: 'תכסית מרתף', price: 'מחיר למ"ר',
-  costAbove: 'עלות בנייה עילית', levy: 'היטל השבחה',
+  rate: 'בסיס העלויות', m2PerStall: 'מרתף למקום חניה', levy: 'היטל השבחה',
 };
 
 // ---------- תמהיל דירות ----------
 // השיעורים מסקיצת התכנון הראשונית. הגדלים היחסיים הם הנחה, ומותאמים כך שהממוצע שווה לדירת היזם הממוצעת.
 export const MIX_TYPES = [['r3', '3 חדרים', 75], ['r4', '4 חדרים', 100], ['r5', '5 חדרים', 125], ['ph', 'פנטהאוז', 160]];
-const MIX = { a: [0.3, 0.5, 0.2, 0], b: [0.3, 0.45, 0.2, 0.05], t: [0.3, 0.45, 0.2, 0.05], c: [0.4, 0.4, 0.15, 0.05] };
-PRESETS.forEach((p) => { const m = MIX[p.id]; p.params.mix = { r3: m[0], r4: m[1], r5: m[2], ph: m[3] }; });
-export const DEFAULT_MIX = { r3: 0.3, r4: 0.45, r5: 0.2, ph: 0.05 };
 
 // ---------- מצב קיים, לפי סעיף 01 בתיק המאוחד ----------
 // [כתובת, חלקה, מגרש תכנוני, סוג רישום, רשום, דרך, נטו, יחידות, ודאות יחידות, פירוט יחידות, שטח דירות, ודאות שטח, בינוי קיים, הערה]

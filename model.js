@@ -1,6 +1,6 @@
 // מודל החישוב: ממסה לשטחים, ליחידות, לרח"ק ולכדאיות.
-// הנוסחאות הכלכליות מועתקות מגיליון "מודל בדיקה" במודל הביקורתי (שורות 38 עד 66).
-// ההבדל היחיד: כאן המסה היא הקלט, ומספר היחידות נגזר ממנה, ולא להפך.
+// המסה היא הקלט, ומספר היחידות נגזר ממנה. הכלכלה מחושבת במנוע בגרסה 3.2 (ya.js), לפי תרחיש ובסיס עלויות.
+import { yaFromMass, COST_LINES, YA } from './ya.js';
 
 const EPS = 1e-6;
 
@@ -11,7 +11,8 @@ export function massGross(buildings) {
 // כמה יחידות נכנסות בברוטו עילי נתון
 function unitsFromGross(p, gross) {
   const netAll = gross / p.grossFactor;
-  const returnArea = p.existingArea + p.existingUnits * p.addPerUnit;
+  // שטח הדירות הרשום מתייחס ל־47 דירות. דירה נוספת מקבלת את הממוצע.
+  const returnArea = (p.existingArea / YA.existRefUnits) * p.existingUnits + p.existingUnits * p.addPerUnit;
   const residNet = netAll - p.commerce - p.publicArea;
   const devAvail = residNet - returnArea;
   const devUnits = Math.max(0, Math.floor(devAvail / p.avgDev + EPS));
@@ -43,35 +44,13 @@ export function compute(p) {
   const maxFloors = Math.max(0, ...p.buildings.map((b) => b.floors));
   const height = maxFloors > 0 ? p.groundHeight + (maxFloors - 1) * p.floorHeight : 0;
 
-  const stalls = Math.round(totalUnits * p.stallsPerUnit);
-  const basement = stalls * p.m2PerStall;
+  // הכלכלה: המנוע המעודכן, על מספר היחידות שהמסה מחזיקה
+  const x = yaFromMass(p, totalUnits);
+  const stalls = Math.round(x.stalls);
+  const basement = x.basement;
   const basementFloors = basement / (p.lotNet * p.basementCoverage);
   const balconies = totalUnits * p.balcony;
-
-  // הכנסות
-  const net = p.price / (1 + p.vat);
-  const revResid = saleArea * net * (1 + p.premium) + devUnits * p.balcony * net * p.balconyPrem;
-  const revOther = p.commerce * p.commercePrice + p.surplus;
-  const revenue = revResid + revOther;
-
-  // עלויות
-  const levy = p.levyRate * saleArea;
-  const cAbove = gross * p.costAbove;
-  const cBalcony = totalUnits * p.balcony * p.costBalcony;
-  const cBasement = basement * p.costBasement;
-  const cSite = p.demolition + p.lotNet * p.devPerM2;
-  const cEvac = p.existingUnits * (p.rent * p.evacMonths + p.moving);
-  const cConsult = (cAbove + cBalcony + cBasement) * 0.1;
-  const cLegal = revenue * 0.043 + 850000;
-  const cFees = (gross + basement) * 340;
-  const cInsure = (cAbove + cBasement) * 0.018 + p.existingUnits * p.rent * p.evacMonths * 0.04;
-  const cConting = (cAbove + cBalcony + cBasement + cSite) * 0.05;
-  const cLevy = levy + p.sub1 + p.reserve;
-  const preFinance = cAbove + cBalcony + cBasement + cSite + cEvac + cConsult + cLegal + cFees + cInsure + cConting + cLevy;
-  const finance = preFinance * ((p.interest * p.debtShare * p.evacMonths) / 12 + 0.015);
-  const cost = preFinance + finance;
-  const profit = revenue - cost;
-  const margin = cost > 0 ? profit / cost : 0;
+  const revenue = x.rev, cost = x.cost, profit = x.bal, margin = x.onCost;
 
   return {
     mass, gross, added, netAll: u.netAll, returnArea: u.returnArea, residNet: u.residNet,
@@ -82,14 +61,10 @@ export function compute(p) {
     service: gross - u.netAll,
     footprint, coverage, maxFloors, height,
     stalls, basement, basementFloors, balconies,
-    revenue, revResid, revOther, levy, cost, finance, profit, margin,
-    equity: cost * 0.2,
-    costLines: [
-      ['בנייה עילית', cAbove], ['מרפסות', cBalcony], ['מרתפים', cBasement],
-      ['הריסה ופיתוח', cSite], ['שכירות והובלות', cEvac], ['יועצים וניהול', cConsult],
-      ['עורכי דין, שיווק ורישום', cLegal], ['אגרות וחיבורים', cFees], ['ביטוח וערבויות', cInsure],
-      ['בלתי צפוי מראש', cConting], ['היטל, תת־חלקה ורזרבה', cLevy], ['מימון ותקורה', finance],
-    ],
+    revenue, revResid: x.revR, revOther: x.revC, levy: x.c.levy, cost, finance: x.c.fin, profit, margin,
+    equity: x.f.equity, irr: x.f.irrE, irrAfterTax: x.f.irrEAfterTax, npv: x.f.npvE, profitAfterTax: x.balAfterTax,
+    farLandGross: gross / YA.base.landGross, densityLandGross: totalUnits / (YA.base.landGross / 1000),
+    costLines: COST_LINES.map(([k, n]) => [n, x.c[k]]).filter((l) => Math.abs(l[1]) > 0.5),
   };
 }
 

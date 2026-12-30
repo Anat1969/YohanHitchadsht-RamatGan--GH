@@ -1,37 +1,61 @@
-// בדיקה: המודל מחזיר בדיוק את ערכי הגיליון "מודל בדיקה" לארבע נקודות הייחוס.
+// בדיקה: המנוע בגרסה 3.2 מחזיר בדיוק את 140 תוצאות הייחוס שנמסרו, והמחולל מגיע לאותן תוצאות דרך המסה.
 import assert from 'node:assert/strict';
-import { compute } from '../model.js';
-import { PRESETS } from '../data.js';
+import { readFileSync } from 'node:fs';
 
-const SHEET = {
-  a: { units: 115, gross: 15414.7, sell: 3.8374754741661214, grossR: 5.040778286461739, rev: 237703050.84745765, cost: 282280266.8870392, profit: -44577216.03958154, stalls: 145 },
-  b: { units: 152, gross: 19904.3, sell: 5.122629169391759, grossR: 6.50892740353172, rev: 370413559.32203394, cost: 381177229.1438088, profit: -10763669.82177484, stalls: 175 },
-  t: { units: 155, gross: 20262.98, sell: 5.218770438194898, grossR: 6.62621975147155, rev: 380379661.0169492, cost: 387856922.72027165, profit: -7477261.70332247, stalls: 178 },
-  c: { units: 202, gross: 26309.3, sell: 6.774035317200785, grossR: 8.603433616742969, rev: 540835254.2372882, cost: 519635973.09620017, profit: 21199281.14108807, stalls: 210 },
-};
+// המנוע נטען כפי שנמסר, בלי שינוי. בדפדפן הוא נטען בתג script רגיל.
+globalThis.createYAEngine = new Function(readFileSync(new URL('../vendor/ya-engine.js', import.meta.url), 'utf8') + '; return createYAEngine;')();
+const { yaCalc, YA } = await import('../ya.js');
+const { compute } = await import('../model.js');
+const { PRESETS, makePreset } = await import('../data.js');
+
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} מול ${b}`);
+const [head, ...lines] = readFileSync(new URL('./ya-reference.csv', import.meta.url), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+const cols = head.split(',');
+const REF = lines.map((l) => Object.fromEntries(l.split(',').map((v, i) => [cols[i], v])));
+assert.equal(REF.length, 140, 'מספר מקרי הייחוס');
 
-for (const pr of PRESETS) {
-  const r = compute(pr.params), s = SHEET[pr.id];
-  assert.equal(r.totalUnits, s.units, `יחידות ${pr.name}`);
-  assert.equal(r.stalls, s.stalls, `חניות ${pr.name}`);
-  near(r.gross, s.gross, 0.01, `ברוטו ${pr.name}`);
-  near(r.ratioSell, s.sell, 1e-9, `יחס סחיר ${pr.name}`);
-  near(r.ratioGross, s.grossR, 1e-6, `יחס ברוטו ${pr.name}`);
-  near(r.revenue, s.rev, 1, `הכנסות ${pr.name}`);
-  near(r.cost, s.cost, 1, `עלות ${pr.name}`);
-  near(r.profit, s.profit, 1, `רווח ${pr.name}`);
+const num = (v) => (v === '' ? null : Number(v));
+const irrEq = (a, b, msg) => (b === null ? assert.equal(a, null, msg) : near(a, b, 1e-7, msg));
+for (const c of REF) {
+  const id = String(Number(c.units)), exist = Number(c.existing_units), tag = `${id}/${exist}/${c.scenario}/${c.rate}`;
+  // 1. המנוע עצמו, על החלופה כפי שנמסרה
+  const x = yaCalc(id, { scen: c.scenario, rate: c.rate, exist });
+  near(x.gross, num(c.gross_above_m2), 1e-4, `ברוטו ${tag}`);
+  near(x.basement, num(c.basement_m2), 1e-4, `מרתף ${tag}`);
+  near(x.rev, num(c.revenue_NIS), 0.01, `הכנסות ${tag}`);
+  near(x.cost, num(c.cost_NIS), 0.01, `עלות ${tag}`);
+  near(x.bal, num(c.conditional_balance_NIS), 0.01, `יתרה ${tag}`);
+  near(x.onCost, num(c.balance_on_cost), 1e-7, `יתרה על עלות ${tag}`);
+  near(x.f.equity, num(c.equity_NIS), 0.01, `הון עצמי ${tag}`);
+  irrEq(x.f.irrE, num(c.IRR_equity_pre_tax), `תשואה ${tag}`);
+  irrEq(x.f.irrEAfterTax, num(c.IRR_equity_after_tax), `תשואה אחרי מס ${tag}`);
+  near(x.f.npvE, num(c.NPV_equity_NIS), 0.01, `ערך נוכחי ${tag}`);
+  // 2. המחולל: המסה מחזיקה בדיוק את היחידות, והכלכלה זהה
+  const r = compute(makePreset(id, c.scenario, exist, c.rate));
+  assert.equal(r.totalUnits, Number(c.units), `יחידות במחולל ${tag}`);
+  near(r.gross, num(c.gross_above_m2), 1e-4, `ברוטו במחולל ${tag}`);
+  near(r.revenue, num(c.revenue_NIS), 0.01, `הכנסות במחולל ${tag}`);
+  near(r.cost, num(c.cost_NIS), 0.01, `עלות במחולל ${tag}`);
+  near(r.margin, num(c.balance_on_cost), 1e-7, `יתרה על עלות במחולל ${tag}`);
 }
-// התיקון המהותי בתיק: תקרה של 6.77 על הברוטו נותנת כ־155 יחידות בהנחות ג
-assert.equal(compute(PRESETS[3].params).capUnits, 155, 'קיבולת בתקרה');
-// מסחר נוסף מגדיל את המעטפת ואינו גורע מגורים
-const add = compute({ ...PRESETS[3].params, commerceMode: 'add', commerce: 2000 });
-assert.ok(add.gross > 26309.3 && add.totalUnits > 202 - 12, 'מסחר נוסף');
-console.log('המודל תואם את הגיליון בארבע החלופות');
+console.log('המנוע והמחולל תואמים את 140 תוצאות הייחוס');
+
+// שינוי קומות, מסחר וחניה משפיע על הכמויות ועל הכלכלה
+const base = PRESETS.find((x) => x.id === '185').params, r0 = compute(base);
+const taller = compute({ ...base, buildings: base.buildings.map((b, i) => (i ? b : { ...b, floors: b.floors + 2 })) });
+assert.ok(taller.totalUnits > r0.totalUnits && taller.cost > r0.cost && taller.revenue > r0.revenue, 'קומות');
+assert.ok(compute({ ...base, commerce: 900 }).totalUnits < r0.totalUnits, 'מסחר מחליף גורע יחידות');
+assert.ok(compute({ ...base, m2PerStall: 55 }).cost > r0.cost, 'מרתף גדול מייקר');
+assert.ok(compute({ ...base, existingUnits: 47 }).margin !== r0.margin, '47 מול 48');
+// השוואה לשכנים על אותו בסיס: ברוטו עילי לשטח הרשום
+near(r0.farLandGross, 7.50, 0.005, 'רח"ק ברוטו 185'); near(r0.densityLandGross, 55.8, 0.05, 'צפיפות ברוטו 185');
+const add = compute({ ...base, commerceMode: 'add', commerce: 2000 });
+assert.ok(add.gross > r0.gross, 'מסחר נוסף מגדיל ברוטו');
+console.log('המחולל מגיב לקומות, למסחר, לחניה ולמספר הדירות הקיימות');
 
 // תמהיל: סכום היחידות שווה לדירות היזם, והשטח הממוצע נשמר
-import { mixBreak, commerceMatrix } from '../model.js';
-import { MIX_TYPES } from '../data.js';
+const { mixBreak, commerceMatrix } = await import('../model.js');
+const { MIX_TYPES } = await import('../data.js');
 for (const pr of PRESETS) {
   const r = compute(pr.params), m = mixBreak(pr.params, r.devUnits, MIX_TYPES);
   assert.equal(m.reduce((s, x) => s + x.count, 0), r.devUnits, `תמהיל ${pr.name}`);
@@ -39,15 +63,15 @@ for (const pr of PRESETS) {
   near(avg, pr.params.avgDev, 1e-6, `ממוצע תמהיל ${pr.name}`);
 }
 // מטריצת המסחר: מסחר שמחליף מגורים מקטין יחידות, מסחר נוסף מגדיל ברוטו
-const mx = commerceMatrix(PRESETS[3].params);
+const mx = commerceMatrix(PRESETS[6].params);
 assert.ok(mx[0][0].units > mx[0][2].units, 'מסחר מחליף גורע יחידות');
 assert.ok(mx[1][2].gross > mx[1][0].gross, 'מסחר נוסף מגדיל ברוטו');
 console.log('התמהיל ומטריצת המסחר תקינים');
 
-// המסלול: שמונה שלבים ו-33 מסכים: 32 שאושרו במפת הניווט, ומסך המפה התלת־ממדית שנוסף אחריהם
+// המסלול: שמונה שלבים ו-40 מסכים
 const { STAGES, total, LEGACY } = await import('../journey.js');
 assert.equal(STAGES.length, 8);
-assert.equal(total(), 39);
+assert.equal(total(), 40);
 for (const [s, k] of Object.values(LEGACY)) assert.ok(STAGES[s - 1].screens[k - 1]);
 for (const st of STAGES) for (const x of st.screens) assert.ok(x.host || (x.title && x.lead && x.q && x.src && x.level), x.name);
-console.log('המסלול שלם: 8 שלבים ו-39 מסכים');
+console.log('המסלול שלם: 8 שלבים ו-40 מסכים');

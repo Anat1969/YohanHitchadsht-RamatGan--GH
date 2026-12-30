@@ -1,5 +1,6 @@
 import { compute, mixBreak } from './model.js';
-import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX } from './data.js';
+import { PRESETS, CERTAINTY, LEVELS, GATES, LABELS, MIX_TYPES, DEFAULT_MIX, DEFAULT_PRESET, presetById, makePreset } from './data.js';
+import { YA, SCENARIOS, RATE_BASES, DEFAULTS, scenFields } from './ya.js';
 import { renderAnswer } from './pages.js';
 import { STAGES, LEGACY, loadKnowledge, renderStages, renderFoot, renderScreen, renderNeighbors, renderStage, renderSub, stageItems, neighborItems } from './journey.js';
 import { pull, push } from './cloud.js';
@@ -25,11 +26,14 @@ function load() {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && s.params && s.params.buildings) return fix(s);
   } catch (e) { /* מתחילים מחדש */ }
-  return fix({ params: clone(PRESETS[1].params), presetId: 'b', saved: [], gates: {}, group: 'mass', updatedAt: 0 });
+  return fix({ params: clone(presetById(DEFAULT_PRESET).params), presetId: DEFAULT_PRESET, saved: [], gates: {}, group: 'mass', updatedAt: 0 });
 }
 function fix(s) {
   s.saved = s.saved || []; s.gates = s.gates || {}; s.notes = s.notes || ''; s.recommended = s.recommended || null;
-  [s, ...s.saved, ...(s.recommended ? [s.recommended] : [])].forEach((x) => { if (!x.params.mix) x.params.mix = { ...DEFAULT_MIX }; });
+  // מצב שנשמר לפני גרסה 3.2: המסה נשמרת, והכלכלה עוברת לתרחיש הריאלי ולבסיס השמאים
+  [s, ...s.saved, ...(s.recommended ? [s.recommended] : [])].forEach((x) => { const p = x.params; if (!p.mix) p.mix = { ...DEFAULT_MIX };
+    if (!p.scen) { p.scen = DEFAULTS.scen; p.rate = DEFAULTS.rate; p.target = YA.base.target; p.comStalls = false; } });
+  if (!presetById(s.presetId)) s.presetId = null;
   return s;
 }
 function cloudStatus(st) {
@@ -61,7 +65,7 @@ const GROUPS = [
   ['mix', 'התמהיל', 'חלוקת דירות היזם לגדלים'],
   ['lot', 'המגרש והתמורה', 'הבסיס שממנו נגזר הכול'],
   ['park', 'החניה', 'מקומות ומרתפים'],
-  ['econ', 'הכלכלה', 'מחיר, עלות והיטל'],
+  ['econ', 'הכלכלה', 'תרחיש, בסיס עלויות ומחיר'],
 ];
 const range = (key, label, min, max, step, fmt, unit = '') => ({ key, label, min, max, step, fmt, unit });
 const ROWS = {
@@ -70,7 +74,6 @@ const ROWS = {
     range('avgDev', 'דירת יזם ממוצעת', 60, 130, 1, n0, 'מ"ר'),
   ],
   lot: [
-    range('existingUnits', 'יחידות קיימות', 40, 50, 1, n0),
     range('existingArea', 'שטח דירות קיים', 3500, 4500, 1, n0, 'מ"ר'),
     range('addPerUnit', 'תוספת לדירת תמורה', 0, 25, 1, n0, 'מ"ר'),
     range('grossFactor', 'מקדם ברוטו', 1.1, 1.4, 0.01, n2),
@@ -81,10 +84,7 @@ const ROWS = {
     range('basementCoverage', 'תכסית מרתף', 0.4, 0.9, 0.01, (v) => Math.round(v * 100) + '%'),
   ],
   econ: [
-    range('price', 'מחיר למ"ר, כולל מע"מ', 36000, 48000, 500, n0, 'ש"ח'),
-    range('costAbove', 'עלות בנייה עילית', 8500, 11500, 1, n0, 'ש"ח למ"ר'),
-    range('levyRate', 'היטל למ"ר מכירה', 1000, 4000, 1, n0, 'ש"ח'),
-    range('evacMonths', 'חודשי פינוי', 30, 60, 1, n0),
+    range('price', 'מחיר למ"ר, כולל מע"מ', 34000, 48000, 500, n0, 'ש"ח'),
   ],
 };
 const CERT_ALIAS = { levyRate: 'levy' };
@@ -115,9 +115,20 @@ function renderControls() {
     lot: `<div class="row chipsrow"><span class="lab">${lv('lotNet')}שטח מגרש לחישוב, מ"ר</span>
         <div class="chips">${[[3009, 'מערכת עירונית'], [3058, 'נטו משוער'], [3314, 'רשום']].map(([v, t]) =>
           `<button data-set="lotNet" data-v="${v}" class="${p.lotNet === v ? 'on' : ''}" title="${t}">${n0(v)}<small>${t}</small></button>`).join('')}</div></div>`
+      + `<div class="row chipsrow"><span class="lab">${lv('existingUnits')}דירות קיימות</span>
+        <div class="chips two">${[[47, 'אם השטר בקריניצי 47 יאומת'], [48, 'ברירת המחדל, עד אימות']].map(([v, t]) =>
+          `<button data-set="existingUnits" data-v="${v}" class="${p.existingUnits === v ? 'on' : ''}" title="${t}">${v}<small>${t}</small></button>`).join('')}</div></div>`
       + ROWS.lot.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join(''),
-    park: ROWS.park.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join(''),
-    econ: ROWS.econ.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join(''),
+    park: `<div class="row chipsrow"><span class="lab">${lv('m2PerStall')}מרתף למקום חניה, מ"ר</span>
+        <div class="chips">${[[36, 'אופטימי'], [40, 'התייעלות, לא אומת'], [45, 'שמרני'], [55, 'שומה שכנה']].map(([v, t]) =>
+          `<button data-set="m2PerStall" data-v="${v}" class="${p.m2PerStall === v ? 'on' : ''}" title="${t}">${v}<small>${t}</small></button>`).join('')}</div></div>`
+      + ROWS.park.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join(''),
+    econ: `<div class="row chipsrow"><span class="lab">תרחיש</span>
+        <div class="chips">${SCENARIOS.map(([k, n, d]) => `<button data-set="scen" data-v="${k}" class="${p.scen === k ? 'on' : ''}" title="${d}">${n}</button>`).join('')}</div></div>
+      <div class="row chipsrow"><span class="lab">${lv('rate')}בסיס העלויות</span>
+        <div class="chips two">${RATE_BASES.map(([k, n, d]) => `<button data-set="rate" data-v="${k}" class="${p.rate === k ? 'on' : ''}" title="${d}">${n}</button>`).join('')}</div></div>`
+      + ROWS.econ.map((r) => rowHtml(r, p[r.key], `data-k="${r.key}"`)).join('')
+      + `<p class="hint">${YA.scenarios[p.scen].desc}. ${YA.scopeNote}</p>`,
   };
   $('controls').innerHTML = GROUPS.map(([id, name, hint]) =>
     `<details name="g" data-g="${id}" ${state.group === id ? 'open' : ''}>
@@ -143,9 +154,12 @@ $('controls').addEventListener('input', (e) => {
 });
 $('controls').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-set]'); if (!b) return;
-  const k = b.dataset.set;
-  state.params[k] = k === 'commerceMode' ? b.dataset.v : Number(b.dataset.v);
-  state.presetId = null; renderControls(); renderOut(); save();
+  const k = b.dataset.set, v = /^(commerceMode|scen|rate)$/.test(k) ? b.dataset.v : Number(b.dataset.v), p = state.params;
+  // תרחיש, בסיס עלויות ומספר הדירות הקיימות: בנקודת ייחוס המסה נבנית מחדש סביב אותן יחידות. במסה חופשית היא נשארת.
+  if (/^(scen|rate|existingUnits)$/.test(k) && state.presetId) { const q = { scen: p.scen, rate: p.rate, existingUnits: p.existingUnits, [k]: v };
+    state.params = { ...makePreset(state.presetId, q.scen, q.existingUnits, q.rate), mix: p.mix, lotNet: p.lotNet, farCap: p.farCap }; }
+  else { if (k === 'scen') Object.assign(p, scenFields(v), { stallsPerUnit: scenFields(v).comStalls ? scenFields(v).stallsPerUnit : p.stallsPerUnit }); else p[k] = v; state.presetId = null; }
+  renderControls(); renderOut(); save();
 });
 $('controls').addEventListener('toggle', (e) => {
   // פתיחת קבוצה היא העדפת תצוגה של המכשיר: נשמרת מקומית, בלי לגעת בענן ובלי לשנות את חותמת הזמן
@@ -297,13 +311,14 @@ function renderResults(p, r) {
       <div><dt>מרתפים</dt><dd>${r.basementFloors.toFixed(1)}<small>קומות</small></dd></div>
       <div><dt>הון עצמי</dt><dd>${mil(r.equity)}<small>מ׳ ש"ח</small></dd></div>
     </dl>
-    <h3>כדאיות בבדיקת לחץ ${lv('price')}</h3>
+    <h3>יתרה מותנית, תרחיש ${YA.scenarios[p.scen].name.toLowerCase()} ${lv('price')}</h3>
     <div class="profit ${mg < 0 ? 'bad' : mg >= p.target ? 'ok' : 'mid'}">
-      <b>${pct(mg)}</b><span>רווח על העלות<small>${mil(r.profit)} מ׳ ש"ח, מול יעד ${Math.round(p.target * 100)}%</small></span>
+      <b>${pct(mg)}</b><span>יתרה על העלות, לפני מס<small>${mil(r.profit)} מ׳ ש"ח, מול סף ${Math.round(p.target * 100)}%</small></span>
       <div class="div"><i style="${mg < 0 ? 'inset-inline-end:50%' : 'inset-inline-start:50%'};width:${half}%"></i><em style="inset-inline-start:${50 + (p.target / 0.2) * 50}%"></em><u></u></div>
     </div>
-    <p class="rc">הכנסות ${mil(r.revenue)} מ׳ ש"ח, עלות ${mil(r.cost)} מ׳ ש"ח.</p>
-    <p class="cert">המספרים האלה נשענים על <b>${c.fact} עובדות</b>, ${c.estimate} הערכות, ${c.assumption} הנחות ושאלה פתוחה אחת. <a href="#/gates">מה סוגר אותן</a></p>`;
+    <p class="rc">הכנסות ${mil(r.revenue)} מ׳ ש"ח, עלות ${mil(r.cost)} מ׳ ש"ח, לפי ${YA.rates[p.rate].name}. תשואה על ההון ${r.irr == null || r.irr < 0 ? 'שלילית' : pct(r.irr)}.</p>
+    <p class="rc">על אותו בסיס של השכנים, ברוטו לשטח הרשום: רח"ק <b>${n2(r.farLandGross)}</b> ו־<b>${r.densityLandGross.toFixed(1)}</b> יח"ד לדונם. השכנים: 7.40 עד 7.89, ו־50.2 עד 58.4.</p>
+    <p class="cert">המספרים האלה נשענים על <b>${c.fact} עובדות</b>, ${c.estimate} הערכות, ${c.assumption} הנחות ו־${c.open} שאלות פתוחות. <a href="#/gates">מה סוגר אותן</a></p>`;
 }
 
 function renderInsight(p, r) {
@@ -315,7 +330,7 @@ function renderInsight(p, r) {
   else if (!sOver) { t = `${u}: עומדות לפי סחיר, חורגות לפי ברוטו`; cls = 'bad'; }
   else { t = `${u} חורגות מהתקרה בשתי ההגדרות`; cls = 'bad'; }
   $('insight').innerHTML = t; $('insight').className = cls;
-  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. רווח <b>${pct(r.margin)}</b> בבדיקת לחץ, מול יעד ${Math.round(p.target * 100)}%.`;
+  $('insightSub').innerHTML = `יחס סחיר <b>${n2(r.ratioSell)}</b> ויחס ברוטו <b>${n2(r.ratioGross)}</b>, מול תקרה של ${n2(p.farCap)} שהגדרתה עדיין פתוחה. יתרה מותנית <b>${pct(r.margin)}</b> בתרחיש ה${YA.scenarios[p.scen].name.toLowerCase()}, מול סף ${Math.round(p.target * 100)}%.`;
 }
 
 // ---------- רצועת השוואה ----------
@@ -327,7 +342,7 @@ function mini(p) {
 function renderStrip() {
   const cur = JSON.stringify(state.params);
   const cards = [...PRESETS.map((x) => ({ ...x, ref: true })), ...state.saved];
-  $('strip').classList.toggle('dense', cards.length > 4);
+  $('strip').classList.toggle('dense', cards.length > 4); $('strip').classList.toggle('dense7', cards.length > 6);
   $('strip').innerHTML = cards.map((c, i) => {
     const r = compute(c.params), on = JSON.stringify(c.params) === cur;
     return `<button class="card ${on ? 'on' : ''}" data-i="${i}">
@@ -335,7 +350,7 @@ function renderStrip() {
       <span class="cn"><b>${c.ref ? 'ייחוס ' + c.name : 'חלופה ' + (i - PRESETS.length + 1)}</b><small>${c.ref ? c.shape : c.name}</small></span>
       <span class="cu"><b>${n0(r.totalUnits)}</b><small>יח"ד</small></span>
       <span class="cr" title="יחס סחיר ויחס ברוטו עילי למגרש"><i class="${r.ratioSell > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioSell)}</i><i class="${r.ratioGross > c.params.farCap + TOL ? 'bad' : 'ok'}">${n2(r.ratioGross)}</i></span>
-      <span class="cp ${r.margin < 0 ? 'bad' : ''}"><b>${pct(r.margin)}</b><small>רווח</small></span>
+      <span class="cp ${r.margin < 0 ? 'bad' : ''}"><b>${pct(r.margin)}</b><small>יתרה</small></span>
       ${c.ref ? '' : `<em data-del="${i - PRESETS.length}" title="מחיקה">הסרה</em>`}</button>`;
   }).join('') + `<button class="card add" data-save="1"><b>שמירה כחלופה שלי</b><small>עד שלוש, לצד נקודות הייחוס</small></button>`;
 }
@@ -502,7 +517,7 @@ customElements.define('ai-menu', class extends HTMLElement {
       if (a === 'rec') recommend();
       if (a === 'print') print();
       if (a === 'csv') csv();
-      if (a === 'reset') { state.params = clone(PRESETS[1].params); state.presetId = 'b'; save(); renderControls(); route(); }
+      if (a === 'reset') { state.params = clone(presetById(DEFAULT_PRESET).params); state.presetId = DEFAULT_PRESET; save(); renderControls(); route(); }
       if (a === 'wipe' && confirm('למחוק את החלופות השמורות ואת מצב השערים?')) { localStorage.removeItem(KEY); state = load(); renderControls(); route(); }
     };
   }
